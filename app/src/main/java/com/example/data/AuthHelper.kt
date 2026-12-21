@@ -92,7 +92,7 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {},
 ) {
     val auth = FirebaseSafe.authOrNull(context) ?: run {
-        onAuthError("Firebase غير مهيأ (google-services.json غير موجود). يمكنك تجربة الوضع المحلي.")
+        onAuthError("Firebase غير مهيأ في هذه النسخة من التطبيق. أعد بناء التطبيق مع التأكد من وجود ملف app/google-services.json.")
         return
     }
     val activity = context.findActivity() ?: run {

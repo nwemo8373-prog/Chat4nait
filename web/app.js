@@ -68,10 +68,64 @@ function fmtDur(sec) {
   return `${m}:${String(r).padStart(2, "0")}`;
 }
 
-// --- Web Audio API synthesizer matching Android chimes ---
-function playChime(type = "ios_tri") {
+// --- Web Audio API synthesizer matching Android chimes & subtle message SFX ---
+let messageSoundsEnabled = localStorage.getItem("vn_msg_sounds") !== "false";
+let sharedAudioCtx = null;
+
+function getSharedAudioCtx() {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
+    if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume().catch(() => {});
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function playMessageSound(kind = "sent", force = false) {
+  if (!force && !messageSoundsEnabled) return;
+  const ctx = getSharedAudioCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    if (kind === "sent") {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(920, now + 0.068);
+      gain.gain.setValueAtTime(0.0005, now);
+      gain.gain.linearRampToValueAtTime(0.09, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.095);
+    } else {
+      [784, 1174.66].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = now + i * 0.055;
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.0005, start);
+        gain.gain.linearRampToValueAtTime(0.075, start + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.17);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.185);
+      });
+    }
+  } catch {}
+}
+
+function playChime(type = "ios_tri") {
+  const ctx = getSharedAudioCtx();
+  if (!ctx) return;
+  try {
     const notes = type === "ios_tri" ? [1046.5, 1318.5, 1568] : [784, 1174.66];
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
@@ -406,7 +460,7 @@ function sendVoiceRecording() {
         lastSenderId: state.uid,
         updatedAt: serverTimestamp(),
       });
-      playChime("ios_tri");
+      playMessageSound("sent");
       showToast("تم إرسال الرسالة الصوتية");
     } catch (err) {
       showToast(err?.message || "تعذر إرسال الرسالة الصوتية");
@@ -559,6 +613,9 @@ function subscribeAll(uid) {
   );
 }
 
+const seenMsgIdsByConv = new Map();
+const loadedConvs = new Set();
+
 function selectConversation(convId) {
   state.activeConvId = convId;
   stopPlayback();
@@ -567,9 +624,18 @@ function selectConversation(convId) {
   unsubMessages = onSnapshot(
     query(collection(db, "conversations", convId, "messages"), where("memberUids", "array-contains", state.uid)),
     (snap) => {
-      state.messages = snap.docs
+      const docs = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
+      const prevIds = seenMsgIdsByConv.get(convId) || new Set();
+      if (loadedConvs.has(convId)) {
+        const hasNewIncoming = docs.some((m) => !prevIds.has(m.id) && m.senderId && m.senderId !== state.uid);
+        if (hasNewIncoming) playMessageSound("received");
+      } else {
+        loadedConvs.add(convId);
+      }
+      seenMsgIdsByConv.set(convId, new Set(docs.map((m) => m.id)));
+      state.messages = docs;
       if (state.view === "chats") renderMain();
     }
   );
@@ -1019,7 +1085,7 @@ function renderMain() {
           lastSenderId: state.uid,
           updatedAt: serverTimestamp(),
         });
-        playChime("ios_tri");
+        playMessageSound("sent");
       };
       inp.addEventListener("keydown", (e) => { if (e.key === "Enter") send.click(); });
       composerEl.append(inp, micBtn, send);
@@ -1172,14 +1238,39 @@ function renderMain() {
     document.body.classList.toggle("theme-light");
     showToast("تم تبديل وضع الإضاءة");
   };
+  const bSfx = document.createElement("button");
+  bSfx.className = messageSoundsEnabled ? "btn" : "btn-outline";
+  bSfx.textContent = messageSoundsEnabled
+    ? "أصوات إرسال واستلام الرسائل: مفعّلة ✓"
+    : "أصوات إرسال واستلام الرسائل: متوقفة";
+  bSfx.onclick = () => {
+    messageSoundsEnabled = !messageSoundsEnabled;
+    localStorage.setItem("vn_msg_sounds", String(messageSoundsEnabled));
+    if (messageSoundsEnabled) playMessageSound("sent", true);
+    showToast(messageSoundsEnabled ? "تم تفعيل أصوات الرسائل" : "تم كتم أصوات الرسائل");
+    renderMain();
+  };
+  const previewRow = document.createElement("div");
+  previewRow.className = "row";
+  const bSent = document.createElement("button");
+  bSent.className = "btn-outline";
+  bSent.style.flex = "1";
+  bSent.textContent = "معاينة صوت الإرسال";
+  bSent.onclick = () => playMessageSound("sent", true);
+  const bRecv = document.createElement("button");
+  bRecv.className = "btn-outline";
+  bRecv.style.flex = "1";
+  bRecv.textContent = "معاينة صوت الاستلام";
+  bRecv.onclick = () => playMessageSound("received", true);
+  previewRow.append(bSent, bRecv);
   const b3 = document.createElement("button");
-  b3.className = "btn";
+  b3.className = "btn-outline";
   b3.textContent = "تجربة نغمة iOS Tri-Tone";
   b3.onclick = () => playChime("ios_tri");
   const b4 = document.createElement("button");
   b4.className = "btn-outline";
   b4.textContent = "تجربة نغمة Android Horizon";
   b4.onclick = () => playChime("android_horizon");
-  card.append(h, b1, b2, b3, b4);
+  card.append(h, b1, b2, bSfx, previewRow, b3, b4);
   pane.appendChild(card);
 }

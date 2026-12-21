@@ -31,6 +31,7 @@ class PreferencesManager(private val context: Context) {
         val NOTIFY_CALLS = booleanPreferencesKey("notify_calls")
         val NOTIFY_SOCIAL = booleanPreferencesKey("notify_social")
         val NOTIFY_SECURITY = booleanPreferencesKey("notify_security")
+        val MESSAGE_SOUNDS = booleanPreferencesKey("message_sounds")
     }
 
     val preferencesFlow: Flow<VeraPreferences> = context.veraDataStore.data
@@ -54,6 +55,7 @@ class PreferencesManager(private val context: Context) {
                 notifyCalls = p[Keys.NOTIFY_CALLS] ?: true,
                 notifySocial = p[Keys.NOTIFY_SOCIAL] ?: true,
                 notifySecurity = p[Keys.NOTIFY_SECURITY] ?: true,
+                messageSoundsEnabled = p[Keys.MESSAGE_SOUNDS] ?: true,
             )
         }
 
@@ -74,6 +76,7 @@ class PreferencesManager(private val context: Context) {
                 notifyCalls = p[Keys.NOTIFY_CALLS] ?: true,
                 notifySocial = p[Keys.NOTIFY_SOCIAL] ?: true,
                 notifySecurity = p[Keys.NOTIFY_SECURITY] ?: true,
+                messageSoundsEnabled = p[Keys.MESSAGE_SOUNDS] ?: true,
             )
             val next = transform(current)
             p[Keys.DARK_THEME] = next.darkTheme
@@ -90,6 +93,7 @@ class PreferencesManager(private val context: Context) {
             p[Keys.NOTIFY_CALLS] = next.notifyCalls
             p[Keys.NOTIFY_SOCIAL] = next.notifySocial
             p[Keys.NOTIFY_SECURITY] = next.notifySecurity
+            p[Keys.MESSAGE_SOUNDS] = next.messageSoundsEnabled
         }
     }
 }

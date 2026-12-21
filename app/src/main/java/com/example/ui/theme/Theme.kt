@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -125,12 +126,18 @@ fun VeraNegmTheme(
         isDark = darkTheme,
     )
 
-    CompositionLocalProvider(LocalVnColors provides extended) {
+    CompositionLocalProvider(
+        LocalVnColors provides extended,
+        LocalContentColor provides colorScheme.onBackground,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = buildVeraTypography(fontScale.coerceIn(0.85f, 1.25f)),
             shapes = VeraShapes,
-            content = content,
-        )
+        ) {
+            CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground) {
+                content()
+            }
+        }
     }
 }

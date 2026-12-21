@@ -273,6 +273,7 @@ data class VeraPreferences(
     val notifyCalls: Boolean = true,
     val notifySocial: Boolean = true,
     val notifySecurity: Boolean = true,
+    val messageSoundsEnabled: Boolean = true,
 )
 
 fun generateVeraUserCode(): String {

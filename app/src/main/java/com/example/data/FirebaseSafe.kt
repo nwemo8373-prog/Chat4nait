@@ -55,9 +55,22 @@ object FirebaseSafe {
             if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
                 true
             } else {
-                FirebaseApp.initializeApp(appCtx) != null && FirebaseApp.getApps(appCtx).isNotEmpty()
+                val init = FirebaseApp.initializeApp(appCtx)
+                if (init != null && FirebaseApp.getApps(appCtx).isNotEmpty()) {
+                    true
+                } else {
+                    val options = com.google.firebase.FirebaseOptions.fromResource(appCtx)
+                    if (options != null) {
+                        FirebaseApp.initializeApp(appCtx, options)
+                        FirebaseApp.getApps(appCtx).isNotEmpty()
+                    } else {
+                        Log.e("FirebaseSafe", "FirebaseOptions.fromResource returned null; google-services.json resources missing in APK.")
+                        false
+                    }
+                }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("FirebaseSafe", "Firebase initialization failed", e)
             false
         }
     }
@@ -66,7 +79,8 @@ object FirebaseSafe {
         return if (isFirebaseAvailable(context)) {
             try {
                 FirebaseAuth.getInstance()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e("FirebaseSafe", "Failed to acquire FirebaseAuth instance", e)
                 null
             }
         } else {

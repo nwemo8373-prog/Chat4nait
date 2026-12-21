@@ -267,6 +267,7 @@ fun GlassCard(
         modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = vn.glassSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, vn.glassBorder),
         tonalElevation = if (vn.isDark) 2.dp else 4.dp,
     ) {

@@ -143,6 +143,37 @@ fun ControlCenterScreen(
                         Text(if (isAr) "أصوات الإشعارات والرنين (iOS + Android)" else "Sound Studio (iOS + Android)", style = MaterialTheme.typography.titleMedium)
                     }
 
+                    PrefSwitchRow(
+                        label = if (isAr) "أصوات إرسال واستلام الرسائل" else "Message Send & Receive Sounds",
+                        checked = preferences.messageSoundsEnabled,
+                    ) { enabled ->
+                        onUpdatePrefs { it.copy(messageSoundsEnabled = enabled) }
+                        if (enabled) soundEngine.playMessageSent()
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { soundEngine.playMessageSent() },
+                            modifier = Modifier.weight(1f).testTag("preview_msg_sent_sound"),
+                        ) {
+                            Icon(Icons.Rounded.VolumeUp, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isAr) "صوت الإرسال" else "Sent")
+                        }
+                        OutlinedButton(
+                            onClick = { soundEngine.playMessageReceived() },
+                            modifier = Modifier.weight(1f).testTag("preview_msg_received_sound"),
+                        ) {
+                            Icon(Icons.Rounded.VolumeUp, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isAr) "صوت الاستلام" else "Received")
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
                     Text(if (isAr) "نغمة الإشعارات" else "Notification Tone", style = MaterialTheme.typography.labelLarge)
                     NotificationTone.entries.forEach { tone ->
                         Row(

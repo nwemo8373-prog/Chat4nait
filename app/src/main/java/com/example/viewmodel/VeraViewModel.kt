@@ -21,6 +21,7 @@ import com.example.data.VeraRepository
 import com.example.data.VoiceRecorderHelper
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -97,6 +98,9 @@ class VeraViewModel(
     val uiState: StateFlow<VeraUiState> = _uiState.asStateFlow()
 
     private var activeUserId: String? = null
+    private var messagesJob: Job? = null
+    private val seenMessageIdsByConv = mutableMapOf<String, Set<String>>()
+    private val initialMessagesLoadedConvs = mutableSetOf<String>()
 
     fun attachCloudUser(uid: String) {
         if (activeUserId == uid && _uiState.value.userProfile != null) return
@@ -180,6 +184,10 @@ class VeraViewModel(
     fun clearSession() {
         activeUserId = null
         subscriptionsStartedFor = null
+        messagesJob?.cancel()
+        messagesJob = null
+        seenMessageIdsByConv.clear()
+        initialMessagesLoadedConvs.clear()
         soundEngine.stop()
         voiceHelper.stopPlayback()
         voiceHelper.cancelRecording()
@@ -262,10 +270,27 @@ class VeraViewModel(
     fun selectConversation(convId: String) {
         _uiState.update { it.copy(activeConversationId = convId) }
         val uid = activeUserId ?: return
-        viewModelScope.launch {
+        messagesJob?.cancel()
+        messagesJob = viewModelScope.launch {
             repository.observeMessages(convId, uid)
                 .catch { e -> handleStreamError(e) }
-                .collect { msgs -> _uiState.update { it.copy(messages = msgs) } }
+                .collect { msgs ->
+                    val currentIds = msgs.map { it.id }.toSet()
+                    val loadedBefore = initialMessagesLoadedConvs.contains(convId)
+                    val prevIds = seenMessageIdsByConv[convId].orEmpty()
+                    if (loadedBefore) {
+                        val hasNewIncoming = msgs.any { m ->
+                            m.id !in prevIds && m.senderId.isNotBlank() && m.senderId != uid
+                        }
+                        if (hasNewIncoming && preferences.value.messageSoundsEnabled && !preferences.value.quietHoursEnabled) {
+                            soundEngine.playMessageReceived()
+                        }
+                    } else {
+                        initialMessagesLoadedConvs.add(convId)
+                    }
+                    seenMessageIdsByConv[convId] = currentIds
+                    _uiState.update { it.copy(messages = msgs) }
+                }
         }
     }
 
@@ -290,6 +315,11 @@ class VeraViewModel(
         val conv = _uiState.value.conversations.firstOrNull { it.id == convId }
         viewModelScope.launch {
             repository.sendMessage(convId, conv?.memberUids.orEmpty(), type, clean, replyPreview)
+                .onSuccess {
+                    if (preferences.value.messageSoundsEnabled) {
+                        soundEngine.playMessageSent()
+                    }
+                }
                 .onFailure { e -> _uiState.update { it.copy(errorMessage = e.message) } }
         }
     }
@@ -363,6 +393,11 @@ class VeraViewModel(
         val conv = _uiState.value.conversations.firstOrNull { it.id == convId }
         viewModelScope.launch {
             repository.sendMessage(convId, conv?.memberUids.orEmpty(), "VOICE", "رسالة صوتية", voiceDurationSec = duration)
+                .onSuccess {
+                    if (preferences.value.messageSoundsEnabled) {
+                        soundEngine.playMessageSent()
+                    }
+                }
         }
     }
 

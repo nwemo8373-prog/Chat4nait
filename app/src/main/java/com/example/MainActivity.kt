@@ -192,7 +192,12 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
         ) {
             val vn = LocalVnColors.current
 
-            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     showSplash -> {
                         VnSplashIntro(
@@ -264,6 +269,7 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                     if (!(selectedTab == VeraTab.CHATS && showChatRoomOnPhone && !isExpanded)) {
                                         Surface(
                                             color = vn.glassSurface,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
                                             Row(
@@ -555,4 +561,5 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
             }
         }
     }
+}
 }

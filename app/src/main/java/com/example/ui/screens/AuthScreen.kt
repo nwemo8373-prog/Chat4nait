@@ -111,6 +111,7 @@ fun AuthScreen(
                 fontWeight = FontWeight.Bold,
                 fontSize = 30.sp,
                 letterSpacing = 5.sp,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -133,10 +134,11 @@ fun AuthScreen(
                         Icon(Icons.Rounded.CloudOff, null, tint = vn.warningAmber)
                         Text(
                             text = if (isAr)
-                                "لم يتم العثور على إعدادات Firebase (google-services.json). أضف ملف google-services.json الخاص بمشروعك لتفعيل تسجيل الدخول الحقيقي."
+                                "لم يتم تهيئة Firebase في هذه النسخة. تأكد من بناء التطبيق مع ملف app/google-services.json المرفق."
                             else
-                                "Firebase config (google-services.json) not found. Add your project's google-services.json to enable real Google Sign-In.",
+                                "Firebase is not initialized in this build. Rebuild the app with app/google-services.json included.",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }

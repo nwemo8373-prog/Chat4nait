@@ -54,6 +54,14 @@ jobs:
             fi
           fi
 
+      - name: Verify Firebase google-services.json configuration
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::Missing app/google-services.json. Commit it to your repository before building."
+            exit 1
+          fi
+          python3 -c 'import json; d=json.load(open("app/google-services.json")); pkgs=[c["client_info"]["android_client_info"]["package_name"] for c in d.get("client",[])]; assert "com.aistudio.veranegm.kxqmvr" in pkgs, f"Package missing in google-services.json: {pkgs}"; print("Firebase verified for project:", d["project_info"]["project_id"])'
+
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
 
