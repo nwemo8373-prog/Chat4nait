@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public profile record for a VERA NEGM user",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the account owner" },
+        "displayName": { "type": "string", "description": "Public display name" },
+        "username": { "type": "string", "description": "Unique lowercase handle without @" },
+        "userCode": { "type": "string", "description": "Immutable account code like VN-824691" },
+        "bio": { "type": "string", "description": "Short biography" },
+        "avatarUrl": { "type": "string", "description": "Avatar image URL" },
+        "coverUrl": { "type": "string", "description": "Cover image URL" },
+        "verified": { "type": "boolean", "description": "Blue badge controlled only by platform admins" },
+        "verifiedReason": { "type": "string", "description": "Admin verification note" },
+        "verifiedBy": { "type": "string", "description": "Admin UID who granted verification" },
+        "qrToken": { "type": "string", "description": "Rotatable public profile QR share token" },
+        "socialLinks": { "type": "array", "description": "Up to 6 external profile links" },
+        "followersCount": { "type": "integer", "description": "Follower count" },
+        "followingCount": { "type": "integer", "description": "Following count" },
+        "postsCount": { "type": "integer", "description": "Published post count" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["ownerId", "displayName", "username", "userCode", "verified", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII and private account controls",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "quietHoursEnabled": { "type": "boolean" },
+        "hideMessagePreview": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "accountStatus", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Global uniqueness lock for @username",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "username": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "username", "createdAt"]
+    },
+    "UserCodeClaim": {
+      "title": "UserCodeClaim",
+      "description": "Global uniqueness lock for VN-xxxxxx code",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "userCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "userCode", "createdAt"]
+    },
+    "LinkedDevice": {
+      "title": "LinkedDevice",
+      "description": "Desktop/web paired session linked via QR",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "browser": { "type": "string" },
+        "approxLocation": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "deviceName", "deviceType", "status", "lastActiveAt", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app notification entry",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorVerified": { "type": "boolean" },
+        "targetId": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "title", "read", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct or group conversation metadata",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "groupChat": { "type": "boolean" },
+        "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "pinnedMessageId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "groupChat", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a conversation",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "type": { "type": "string", "enum": ["TEXT", "VOICE", "MEDIA", "LINK_CARD"] },
+        "text": { "type": "string" },
+        "replyPreview": { "type": "string" },
+        "voiceDurationSec": { "type": "integer" },
+        "transcript": { "type": "string" },
+        "transcriptLang": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "edited": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "memberUids", "type", "text", "createdAt", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "VERA FEED post or video",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorVerified": { "type": "boolean" },
+        "caption": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["TEXT", "IMAGE", "VIDEO"] },
+        "mediaUrl": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "FOLLOWERS", "PRIVATE"] },
+        "hashtags": { "type": "array" },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "viewsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorUsername", "caption", "mediaType", "visibility", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment on a VERA FEED post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorVerified": { "type": "boolean" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorName", "text", "createdAt"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Ephemeral social story",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorVerified": { "type": "boolean" },
+        "caption": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["IMAGE", "VIDEO", "TEXT"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "FOLLOWERS"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "mediaType", "visibility", "createdAt"]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "Audio or video call record",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string" },
+        "calleeId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "callType": { "type": "string", "enum": ["AUDIO", "VIDEO"] },
+        "status": { "type": "string", "enum": ["RINGING", "ACTIVE", "ENDED", "MISSED", "DECLINED"] },
+        "durationSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "calleeId", "memberUids", "callType", "status", "createdAt", "updatedAt"]
+    },
+    "QrSession": {
+      "title": "QrSession",
+      "description": "Short-lived QR desktop login session",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "EXPIRED", "CONSUMED"] },
+        "deviceName": { "type": "string" },
+        "browser": { "type": "string" },
+        "approxLocation": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["status", "deviceName", "browser", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Content or account moderation report",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["USER", "POST", "MESSAGE"] },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable admin action audit entry",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminId", "action", "targetUid", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Public user profiles (no PII)" },
+    "/users/{userId}/private/{docId}": { "schema": { "$ref": "#/entities/UserPrivate" }, "description": "Owner/admin only PII" },
+    "/users/{userId}/linkedDevices/{deviceId}": { "schema": { "$ref": "#/entities/LinkedDevice" }, "description": "Paired web/desktop sessions" },
+    "/users/{userId}/notifications/{notifId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "In-app notification inbox" },
+    "/usernames/{username}": { "schema": { "$ref": "#/entities/UsernameClaim" }, "description": "Unique username locks" },
+    "/userCodes/{userCode}": { "schema": { "$ref": "#/entities/UserCodeClaim" }, "description": "Unique VN code locks" },
+    "/conversations/{convId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Conversations" },
+    "/conversations/{convId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Conversation messages" },
+    "/posts/{postId}": { "schema": { "$ref": "#/entities/Post" }, "description": "VERA FEED posts" },
+    "/posts/{postId}/comments/{commentId}": { "schema": { "$ref": "#/entities/Comment" }, "description": "Post comments" },
+    "/stories/{storyId}": { "schema": { "$ref": "#/entities/Story" }, "description": "Stories" },
+    "/calls/{callId}": { "schema": { "$ref": "#/entities/CallRecord" }, "description": "Audio/video call records" },
+    "/qrSessions/{sessionId}": { "schema": { "$ref": "#/entities/QrSession" }, "description": "QR web login sessions" },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Moderation reports" },
+    "/adminAuditLogs/{logId}": { "schema": { "$ref": "#/entities/AdminAuditLog" }, "description": "Admin audit trail" }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "VERA NEGM",
+  "description": "Premium social communication platform featuring real-time messaging, voice transcription, VERA FEED, smart link previews, QR web login, verified badges, and admin control center.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
