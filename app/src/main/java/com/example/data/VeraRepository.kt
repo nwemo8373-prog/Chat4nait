@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
-const val OWNER_ADMIN_EMAIL = "nwemo8373@gmail.com"
+const val PRIMARY_OWNER_EMAIL = "njma6797@gmail.com"
+val OWNER_ADMIN_EMAILS = setOf("njma6797@gmail.com", "nwemo8373@gmail.com")
 
 class VeraRepository(private val context: Context) {
     private val db: FirebaseFirestore?
@@ -36,7 +37,8 @@ class VeraRepository(private val context: Context) {
     val isCurrentUserVerifiedAdmin: Boolean
         get() {
             val u = auth?.currentUser ?: return false
-            return u.isEmailVerified && u.email.equals(OWNER_ADMIN_EMAIL, ignoreCase = true)
+            val email = u.email?.lowercase() ?: return false
+            return u.isEmailVerified && email in OWNER_ADMIN_EMAILS
         }
 
     private fun requireDb(): FirebaseFirestore =
@@ -210,6 +212,90 @@ class VeraRepository(private val context: Context) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- Real Friend Suggestions & Following ---
+    fun observeSuggestedUsers(uid: String): Flow<List<UserProfile>> = flow {
+        val path = "users"
+        requireDb().collection(path)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(30)
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .filter { it.ownerId.isNotBlank() && it.ownerId != uid }
+            }
+            .guardFirestore(OperationType.LIST, path, uid)
+            .collect { emit(it) }
+    }
+
+    fun observeFollowingIds(uid: String): Flow<Set<String>> = flow {
+        val path = "users/$uid/following"
+        requireDb().collection(path)
+            .snapshots()
+            .map { snap -> snap.documents.map { it.id }.toSet() }
+            .guardFirestore(OperationType.LIST, path, uid)
+            .collect { emit(it) }
+    }
+
+    suspend fun addFriend(actor: UserProfile, target: UserProfile): Result<Unit> {
+        val uid = try { requireUid() } catch (e: Exception) { return Result.failure(e) }
+        if (target.ownerId.isBlank() || target.ownerId == uid) {
+            return Result.failure(IllegalArgumentException("لا يمكن إضافة حسابك الشخصي."))
+        }
+        val firestore = try { requireDb() } catch (e: Exception) { return Result.failure(e) }
+        val followRef = firestore.collection("users").document(uid).collection("following").document(target.ownerId)
+        val notifRef = firestore.collection("users").document(target.ownerId).collection("notifications").document()
+        return try {
+            val now = FieldValue.serverTimestamp()
+            val batch = firestore.batch()
+            batch.set(
+                followRef,
+                mapOf(
+                    "ownerId" to uid,
+                    "targetUid" to target.ownerId,
+                    "targetDisplayName" to target.displayName.take(80),
+                    "targetUsername" to target.username.take(32),
+                    "createdAt" to now,
+                )
+            )
+            batch.set(
+                notifRef,
+                mapOf(
+                    "ownerId" to target.ownerId,
+                    "type" to "FOLLOW",
+                    "title" to "طلب إضافة صديق جديد",
+                    "body" to "${actor.displayName} (@${actor.username}) أضافك إلى قائمة الأصدقاء",
+                    "actorUid" to uid,
+                    "actorName" to actor.displayName.take(80),
+                    "actorVerified" to actor.verified,
+                    "targetId" to uid,
+                    "read" to false,
+                    "createdAt" to now,
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, followRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeFriend(targetUid: String): Result<Unit> {
+        val uid = try { requireUid() } catch (e: Exception) { return Result.failure(e) }
+        val path = "users/$uid/following/$targetUid"
+        return try {
+            requireDb().document(path).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

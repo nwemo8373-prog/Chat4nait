@@ -244,6 +244,19 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["adminId", "action", "targetUid", "reason", "createdAt"]
+    },
+    "UserFollow": {
+      "title": "UserFollow",
+      "description": "Friend or follow edge owned by the authenticated user",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "targetDisplayName": { "type": "string" },
+        "targetUsername": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "targetUid", "createdAt"]
     }
   },
   "firestore": {
@@ -251,6 +264,7 @@
     "/users/{userId}/private/{docId}": { "schema": { "$ref": "#/entities/UserPrivate" }, "description": "Owner/admin only PII" },
     "/users/{userId}/linkedDevices/{deviceId}": { "schema": { "$ref": "#/entities/LinkedDevice" }, "description": "Paired web/desktop sessions" },
     "/users/{userId}/notifications/{notifId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "In-app notification inbox" },
+    "/users/{userId}/following/{targetUid}": { "schema": { "$ref": "#/entities/UserFollow" }, "description": "Real friend / following list" },
     "/usernames/{username}": { "schema": { "$ref": "#/entities/UsernameClaim" }, "description": "Unique username locks" },
     "/userCodes/{userCode}": { "schema": { "$ref": "#/entities/UserCodeClaim" }, "description": "Unique VN code locks" },
     "/conversations/{convId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Conversations" },

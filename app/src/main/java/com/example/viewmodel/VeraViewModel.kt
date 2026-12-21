@@ -19,7 +19,6 @@ import com.example.data.UserProfile
 import com.example.data.VeraPreferences
 import com.example.data.VeraRepository
 import com.example.data.VoiceRecorderHelper
-import com.example.data.generateVeraUserCode
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -49,11 +48,12 @@ data class VeraUiState(
     val userProfile: UserProfile? = null,
     val needsOnboarding: Boolean = false,
     val isCloudMode: Boolean = false,
-    val isLocalPreviewMode: Boolean = false,
     val isAdmin: Boolean = false,
     val isBusy: Boolean = false,
     val statusBanner: String? = null,
     val errorMessage: String? = null,
+    val suggestedUsers: List<UserProfile> = emptyList(),
+    val followingIds: Set<String> = emptySet(),
     val conversations: List<Conversation> = emptyList(),
     val activeConversationId: String? = null,
     val messages: List<ChatMessage> = emptyList(),
@@ -101,7 +101,7 @@ class VeraViewModel(
     fun attachCloudUser(uid: String) {
         if (activeUserId == uid && _uiState.value.userProfile != null) return
         activeUserId = uid
-        _uiState.update { it.copy(isCloudMode = true, isLocalPreviewMode = false, isBusy = true, errorMessage = null) }
+        _uiState.update { it.copy(isCloudMode = true, isBusy = true, errorMessage = null) }
 
         viewModelScope.launch {
             val isAdmin = repository.checkIsAdminDoc(uid)
@@ -165,6 +165,25 @@ class VeraViewModel(
                 .catch { e -> handleStreamError(e) }
                 .collect { list -> _uiState.update { it.copy(notifications = list) } }
         }
+        viewModelScope.launch {
+            repository.observeSuggestedUsers(uid)
+                .catch { e -> handleStreamError(e) }
+                .collect { list -> _uiState.update { it.copy(suggestedUsers = list) } }
+        }
+        viewModelScope.launch {
+            repository.observeFollowingIds(uid)
+                .catch { e -> handleStreamError(e) }
+                .collect { ids -> _uiState.update { it.copy(followingIds = ids) } }
+        }
+    }
+
+    fun clearSession() {
+        activeUserId = null
+        subscriptionsStartedFor = null
+        soundEngine.stop()
+        voiceHelper.stopPlayback()
+        voiceHelper.cancelRecording()
+        _uiState.value = VeraUiState(isCloudMode = repository.isCloudConfigured)
     }
 
     private fun handleStreamError(e: Throwable) {
@@ -173,30 +192,38 @@ class VeraViewModel(
         _uiState.update { it.copy(errorMessage = (fs ?: e).localizedMessage ?: "حدث خطأ في الاتصال.") }
     }
 
-    /** Explicit local-preview mode when google-services.json is absent on GitHub or user inspects UI offline. */
-    fun enterLocalPreviewMode() {
-        val previewProfile = UserProfile(
-            id = "local_preview",
-            ownerId = "local_preview",
-            displayName = "زائر المعاينة المحلية",
-            username = "preview_vn",
-            userCode = generateVeraUserCode(),
-            bio = "وضع معاينة محلي — اربط google-services.json للتزامن السحابي الكامل عبر Firebase.",
-            verified = false,
-            qrToken = UUID.randomUUID().toString().replace("-", "").take(20),
-            followersCount = 0L,
-            followingCount = 0L,
-            postsCount = 0L,
-        )
-        _uiState.update {
-            it.copy(
-                isLocalPreviewMode = true,
-                isCloudMode = false,
-                needsOnboarding = false,
-                userProfile = previewProfile,
-                isAdmin = false,
-                statusBanner = "وضع محلي نشط (بدون Firebase). جميع شاشات الصوت، الـ QR، والمظهر تعمل فعلياً.",
-            )
+    // --- Friend Suggestions & Direct Messaging ---
+    fun toggleFriend(target: UserProfile) {
+        val me = _uiState.value.userProfile ?: return
+        val already = target.ownerId in _uiState.value.followingIds
+        viewModelScope.launch {
+            if (already) {
+                repository.removeFriend(target.ownerId)
+                    .onSuccess { _uiState.update { it.copy(statusBanner = "تمت إزالة ${target.displayName} من الأصدقاء") } }
+                    .onFailure { e -> _uiState.update { it.copy(errorMessage = e.message) } }
+            } else {
+                repository.addFriend(me, target)
+                    .onSuccess {
+                        soundEngine.playNotificationTone(preferences.value.notificationTone)
+                        _uiState.update { it.copy(statusBanner = "تمت إضافة ${target.displayName} إلى الأصدقاء") }
+                    }
+                    .onFailure { e -> _uiState.update { it.copy(errorMessage = e.message) } }
+            }
+        }
+    }
+
+    fun startDirectChat(target: UserProfile) {
+        val existing = _uiState.value.conversations.firstOrNull {
+            !it.groupChat && target.ownerId in it.memberUids
+        }
+        if (existing != null) {
+            selectConversation(existing.id)
+            return
+        }
+        viewModelScope.launch {
+            repository.createOrOpenConversation(target.displayName, listOf(target.ownerId), false)
+                .onSuccess { id -> selectConversation(id) }
+                .onFailure { e -> _uiState.update { it.copy(errorMessage = e.message) } }
         }
     }
 
@@ -216,16 +243,6 @@ class VeraViewModel(
     }
 
     fun updateProfile(displayName: String, bio: String) {
-        val current = _uiState.value.userProfile ?: return
-        if (_uiState.value.isLocalPreviewMode) {
-            _uiState.update {
-                it.copy(
-                    userProfile = current.copy(displayName = displayName.trim(), bio = bio.trim()),
-                    statusBanner = "تم تحديث الملف محلياً",
-                )
-            }
-            return
-        }
         viewModelScope.launch {
             repository.updateProfile(displayName, bio)
                 .onSuccess { _uiState.update { it.copy(statusBanner = "تم حفظ التعديلات بنجاح") } }
@@ -234,17 +251,6 @@ class VeraViewModel(
     }
 
     fun rotateQrToken() {
-        val current = _uiState.value.userProfile ?: return
-        if (_uiState.value.isLocalPreviewMode) {
-            val next = UUID.randomUUID().toString().replace("-", "").take(20)
-            _uiState.update {
-                it.copy(
-                    userProfile = current.copy(qrToken = next),
-                    statusBanner = "تم تجديد رمز QR محلياً",
-                )
-            }
-            return
-        }
         viewModelScope.launch {
             repository.rotateQrToken()
                 .onSuccess { _uiState.update { it.copy(statusBanner = "تم تجديد رمز المشاركة QR") } }
@@ -256,7 +262,6 @@ class VeraViewModel(
     fun selectConversation(convId: String) {
         _uiState.update { it.copy(activeConversationId = convId) }
         val uid = activeUserId ?: return
-        if (_uiState.value.isLocalPreviewMode) return
         viewModelScope.launch {
             repository.observeMessages(convId, uid)
                 .catch { e -> handleStreamError(e) }
@@ -266,22 +271,6 @@ class VeraViewModel(
 
     fun createConversation(title: String, peerUid: String = "", isGroup: Boolean = false) {
         val cleanTitle = title.trim().ifBlank { "محادثة جديدة" }
-        if (_uiState.value.isLocalPreviewMode) {
-            val conv = Conversation(
-                id = "conv_${UUID.randomUUID().toString().take(8)}",
-                memberUids = listOf("local_preview"),
-                title = cleanTitle,
-                groupChat = isGroup,
-                lastMessage = "جاهز للمراسلة والرسائل الصوتية",
-            )
-            _uiState.update {
-                it.copy(
-                    conversations = listOf(conv) + it.conversations,
-                    activeConversationId = conv.id,
-                )
-            }
-            return
-        }
         viewModelScope.launch {
             val members = if (peerUid.isBlank()) emptyList() else listOf(peerUid.trim())
             repository.createOrOpenConversation(cleanTitle, members, isGroup)
@@ -298,26 +287,6 @@ class VeraViewModel(
             return
         }
         val type = if (clean.contains("https://veranegm.app/") || clean.contains("veranegm://")) "LINK_CARD" else "TEXT"
-        if (_uiState.value.isLocalPreviewMode) {
-            val msg = ChatMessage(
-                id = "msg_${UUID.randomUUID().toString().take(8)}",
-                conversationId = convId,
-                senderId = "local_preview",
-                type = type,
-                text = clean,
-                replyPreview = replyPreview.orEmpty(),
-            )
-            _uiState.update { st ->
-                st.copy(
-                    messages = st.messages + msg,
-                    conversations = st.conversations.map { c ->
-                        if (c.id == convId) c.copy(lastMessage = clean.take(60)) else c
-                    }
-                )
-            }
-            soundEngine.playNotificationTone(preferences.value.notificationTone)
-            return
-        }
         val conv = _uiState.value.conversations.firstOrNull { it.id == convId }
         viewModelScope.launch {
             repository.sendMessage(convId, conv?.memberUids.orEmpty(), type, clean, replyPreview)
@@ -374,11 +343,12 @@ class VeraViewModel(
         val file = voiceHelper.stopRecording()
         _uiState.update { it.copy(recordingVoice = false, recordingPaused = false, waveformSamples = emptyList(), recordingSeconds = 0L) }
         val convId = _uiState.value.activeConversationId ?: return
+        val uid = activeUserId ?: return
         val localPath = file?.absolutePath.orEmpty()
         val msg = ChatMessage(
             id = "voice_${UUID.randomUUID().toString().take(8)}",
             conversationId = convId,
-            senderId = activeUserId ?: "local_preview",
+            senderId = uid,
             type = "VOICE",
             text = "رسالة صوتية",
             voiceDurationSec = duration,
@@ -390,11 +360,9 @@ class VeraViewModel(
                 conversations = st.conversations.map { if (it.id == convId) it.copy(lastMessage = "رسالة صوتية (${duration}ث)") else it }
             )
         }
-        if (!_uiState.value.isLocalPreviewMode) {
-            val conv = _uiState.value.conversations.firstOrNull { it.id == convId }
-            viewModelScope.launch {
-                repository.sendMessage(convId, conv?.memberUids.orEmpty(), "VOICE", "رسالة صوتية", voiceDurationSec = duration)
-            }
+        val conv = _uiState.value.conversations.firstOrNull { it.id == convId }
+        viewModelScope.launch {
+            repository.sendMessage(convId, conv?.memberUids.orEmpty(), "VOICE", "رسالة صوتية", voiceDurationSec = duration)
         }
     }
 
@@ -442,7 +410,7 @@ class VeraViewModel(
                             }
                         )
                     }
-                    if (!_uiState.value.isLocalPreviewMode && msg.conversationId.isNotBlank()) {
+                    if (msg.conversationId.isNotBlank()) {
                         repository.saveTranscript(msg.conversationId, msg.id, result.text, result.detectedLanguage)
                     }
                 }
@@ -462,21 +430,6 @@ class VeraViewModel(
             .filter { it.isNotBlank() }
             .take(10)
 
-        if (_uiState.value.isLocalPreviewMode) {
-            val post = PostItem(
-                id = "post_${UUID.randomUUID().toString().take(8)}",
-                authorId = profile.ownerId,
-                authorName = profile.displayName,
-                authorUsername = profile.username,
-                authorVerified = profile.verified,
-                caption = clean,
-                mediaType = mediaType,
-                visibility = visibility,
-                hashtags = tags,
-            )
-            _uiState.update { it.copy(posts = listOf(post) + it.posts, statusBanner = "تم النشر محلياً في VERA FEED") }
-            return
-        }
         viewModelScope.launch {
             repository.publishPost(profile, clean, mediaType, visibility, tags)
                 .onSuccess { _uiState.update { it.copy(statusBanner = "تم نشر المنشور في VERA FEED") } }
@@ -490,27 +443,13 @@ class VeraViewModel(
                 if (it.id == postId) it.copy(likesCount = it.likesCount + 1, likedByMe = true) else it
             })
         }
-        if (!_uiState.value.isLocalPreviewMode) {
-            viewModelScope.launch { repository.incrementPostLike(postId) }
-        }
+        viewModelScope.launch { repository.incrementPostLike(postId) }
     }
 
     fun publishStory(caption: String, visibility: String) {
         val profile = _uiState.value.userProfile ?: return
         val clean = caption.trim()
         if (clean.isEmpty()) return
-        if (_uiState.value.isLocalPreviewMode) {
-            val story = StoryItem(
-                id = "story_${UUID.randomUUID().toString().take(8)}",
-                authorId = profile.ownerId,
-                authorName = profile.displayName,
-                authorVerified = profile.verified,
-                caption = clean,
-                visibility = visibility,
-            )
-            _uiState.update { it.copy(stories = listOf(story) + it.stories, statusBanner = "تم إضافة القصة") }
-            return
-        }
         viewModelScope.launch {
             repository.createStory(profile, clean, visibility)
                 .onSuccess { _uiState.update { it.copy(statusBanner = "تم نشر القصة لمدة 24 ساعة") } }
@@ -594,23 +533,6 @@ class VeraViewModel(
     fun confirmQrDesktopLogin() {
         val pending = _uiState.value.pendingQrApproval ?: return
         _uiState.update { it.copy(pendingQrApproval = null) }
-        if (_uiState.value.isLocalPreviewMode) {
-            val dev = LinkedDevice(
-                id = pending.first,
-                deviceName = pending.second,
-                deviceType = "Desktop Web",
-                browser = pending.third,
-                approxLocation = "Local Session",
-                status = "ACTIVE",
-            )
-            _uiState.update {
-                it.copy(
-                    linkedDevices = listOf(dev) + it.linkedDevices,
-                    statusBanner = "تم ربط جهاز الكمبيوتر محلياً بنجاح",
-                )
-            }
-            return
-        }
         viewModelScope.launch {
             repository.approveQrSession(pending.first, pending.second, pending.third, "Web Browser")
                 .onSuccess { _uiState.update { it.copy(statusBanner = "تمت الموافقة وتأكيد دخول الويب!") } }
@@ -623,10 +545,6 @@ class VeraViewModel(
     }
 
     fun revokeDevice(deviceId: String) {
-        if (_uiState.value.isLocalPreviewMode) {
-            _uiState.update { st -> st.copy(linkedDevices = st.linkedDevices.filterNot { it.id == deviceId }) }
-            return
-        }
         viewModelScope.launch {
             repository.revokeLinkedDevice(deviceId)
                 .onSuccess { _uiState.update { it.copy(statusBanner = "تم تسجيل الخروج من الجهاز") } }
@@ -638,16 +556,10 @@ class VeraViewModel(
         _uiState.update { st ->
             st.copy(notifications = st.notifications.map { if (it.id == notifId) it.copy(read = true) else it })
         }
-        if (!_uiState.value.isLocalPreviewMode) {
-            viewModelScope.launch { repository.markNotificationRead(notifId) }
-        }
+        viewModelScope.launch { repository.markNotificationRead(notifId) }
     }
 
     fun submitReport(targetType: String, targetId: String, reason: String) {
-        if (_uiState.value.isLocalPreviewMode) {
-            _uiState.update { it.copy(statusBanner = "تم إرسال البلاغ للمراجعة (وضع محلي)") }
-            return
-        }
         viewModelScope.launch {
             repository.submitReport(targetType, targetId, reason)
                 .onSuccess { _uiState.update { it.copy(statusBanner = "تم إرسال البلاغ لإدارة VERA NEGM") } }
@@ -657,7 +569,7 @@ class VeraViewModel(
 
     // --- Admin Dashboard ---
     fun loadAdminDashboard() {
-        if (!_uiState.value.isAdmin || _uiState.value.isLocalPreviewMode) return
+        if (!_uiState.value.isAdmin) return
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             val users = repository.adminSearchUsers().getOrDefault(emptyList())

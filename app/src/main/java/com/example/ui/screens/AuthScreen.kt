@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,7 +59,6 @@ fun AuthScreen(
     isAr: Boolean,
     onToggleLanguage: () -> Unit,
     onAuthSuccess: () -> Unit,
-    onEnterLocalPreview: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -135,9 +133,9 @@ fun AuthScreen(
                         Icon(Icons.Rounded.CloudOff, null, tint = vn.warningAmber)
                         Text(
                             text = if (isAr)
-                                "تم البناء بدون google-services.json — يمكنك فتح المعاينة المحلية بأمان أو إضافة ملف Firebase للمزامنة السحابية."
+                                "لم يتم العثور على إعدادات Firebase (google-services.json). أضف ملف google-services.json الخاص بمشروعك لتفعيل تسجيل الدخول الحقيقي."
                             else
-                                "Built without google-services.json. Open Local Preview safely or add Firebase config for cloud sync.",
+                                "Firebase config (google-services.json) not found. Add your project's google-services.json to enable real Google Sign-In.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -224,22 +222,6 @@ fun AuthScreen(
                                 "Security note: Mock OTP is disabled. Real SMS delivery requires enabling Phone Auth & billing in Firebase Console.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onEnterLocalPreview,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("local_preview_button"),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Icon(Icons.Rounded.QrCodeScanner, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (isAr) "الدخول في وضع المعاينة المحلية" else "Enter Local Preview Mode",
-                            style = MaterialTheme.typography.labelMedium,
                         )
                     }
 

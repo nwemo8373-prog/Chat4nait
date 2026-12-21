@@ -7,12 +7,19 @@
   <link rel="icon" type="image/png" href="./assets/vn-icon-cyan.png" />
   <meta property="og:title" content="VERA NEGM" />
   <meta property="og:description" content="منصة تواصل اجتماعي ومراسلة فاخرة موحدة بين Android والويب" />
-  <meta property="og:image" content="./assets/vn-icon-cyan.png" />
+  <meta property="og:image" content="./assets/vn-hero-banner.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <!-- Ambient Floating Luxury Orbs -->
+  <div class="vn-ambient" aria-hidden="true">
+    <div class="vn-orb vn-orb-1"></div>
+    <div class="vn-orb vn-orb-2"></div>
+    <div class="vn-orb vn-orb-3"></div>
+  </div>
+
   <!-- Netflix-style Animated VN Splash Intro -->
   <div id="vnSplash" class="vn-splash" title="اضغط للتخطي">
     <svg viewBox="0 0 220 140" aria-label="VERA NEGM">
@@ -23,32 +30,41 @@
     <p class="muted" style="margin-top:6px;">PREMIUM SOCIAL COMMUNICATION</p>
   </div>
 
-  <!-- QR Desktop Web Login Screen -->
+  <!-- Real Firebase Auth & QR Login Screen (No Guest / Demo Mode) -->
   <section id="loginScreen" class="login-screen">
     <div class="glass login-card">
-      <div style="display:flex;flex-direction:column;justify-content:center;gap:14px;">
-        <div class="row">
-          <img src="./assets/vn-icon-cyan.png" alt="VERA NEGM" width="46" height="46" style="border-radius:12px;" />
+      <div style="display:flex;flex-direction:column;justify-content:center;gap:16px;">
+        <div class="row reveal" style="--delay:60ms">
+          <img src="./assets/vn-icon-cyan.png" alt="VERA NEGM" width="52" height="52" style="border-radius:14px;box-shadow:0 0 24px var(--vn-accent-glow);" />
           <div>
-            <h1 style="font-family:'Space Grotesk',sans-serif;letter-spacing:3px;font-size:24px;">VERA NEGM</h1>
-            <p class="muted">تسجيل الدخول إلى الويب عبر QR</p>
+            <h1 style="font-family:'Space Grotesk',sans-serif;letter-spacing:3px;font-size:26px;">VERA NEGM</h1>
+            <p class="muted">تسجيل دخول حقيقي عبر Google أو رمز QR من الهاتف</p>
           </div>
         </div>
-        <ol style="padding-inline-start:18px;line-height:2;font-size:14px;">
-          <li>افتح تطبيق <strong>VERA NEGM</strong> على هاتفك.</li>
-          <li>انتقل إلى <strong>التحكم → الأجهزة المرتبطة</strong>.</li>
-          <li>اضغط <strong>ربط جهاز كمبيوتر (مسح QR)</strong>.</li>
-          <li>امسح الرمز المقابل وأكّد الجلسة من هاتفك.</li>
+
+        <ol class="reveal" style="--delay:130ms;padding-inline-start:18px;line-height:2;font-size:14px;">
+          <li>اضغط <strong>المتابعة باستخدام Google</strong> لتسجيل الدخول بحسابك الحقيقي.</li>
+          <li>أو افتح تطبيق <strong>VERA NEGM</strong> على هاتفك ← <strong>التحكم → ربط جهاز كمبيوتر</strong> وامسح الرمز.</li>
+          <li>يتم مزامنة الأصدقاء والمحادثات والمنشورات فوراً مع نفس قاعدة بيانات <strong>Firebase</strong>.</li>
         </ol>
-        <p id="firebaseStatus" class="muted"></p>
-        <div class="row">
-          <button id="openDemoBtn" class="btn">دخول وضع المعاينة المحلية</button>
+
+        <div class="row reveal" style="--delay:190ms">
+          <span id="statusDot" class="status-dot warn"></span>
+          <span id="firebaseStatus" class="muted"></span>
+        </div>
+
+        <p id="authError" class="muted hidden" style="color:var(--vn-danger);font-weight:600;"></p>
+
+        <div class="row reveal" style="--delay:240ms">
+          <button id="googleSignInBtn" class="btn">المتابعة باستخدام Google</button>
           <button id="langToggleLogin" class="btn-outline">English</button>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;">
+
+      <div class="reveal" style="--delay:200ms;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
         <div class="qr-wrap">
           <canvas id="qrCanvas" width="210" height="210"></canvas>
+          <div class="qr-scan-beam" aria-hidden="true"></div>
         </div>
         <div class="mono muted" id="qrSessionLabel">veranegm://qr-login/...</div>
         <button id="refreshQrBtn" class="btn-outline">تجديد رمز QR المؤقت</button>
@@ -59,8 +75,9 @@
   <!-- Main Responsive Platform Shell -->
   <div id="appShell" class="app-shell hidden">
     <nav class="nav-rail glass" aria-label="Primary Navigation">
-      <img src="./assets/vn-icon-cyan.png" alt="VN" width="40" height="40" style="border-radius:10px;margin-bottom:8px;" />
+      <img class="nav-logo" src="./assets/vn-icon-cyan.png" alt="VN" width="42" height="42" />
       <button class="nav-btn active" data-view="chats" title="المحادثات">💬</button>
+      <button class="nav-btn" data-view="people" title="اقتراحات الأصدقاء">👥</button>
       <button class="nav-btn" data-view="feed" title="VERA FEED">✨</button>
       <button class="nav-btn" data-view="profile" title="الملف الشخصي">👤</button>
       <button class="nav-btn" data-view="devices" title="الأجهزة المرتبطة">💻</button>
@@ -70,14 +87,29 @@
     <aside class="sidebar glass">
       <div class="between">
         <strong>المحادثات</strong>
-        <button id="newConvBtn" class="btn-outline">+</button>
+        <button id="newConvBtn" class="btn-outline" style="min-height:38px;padding:6px 12px;">+</button>
       </div>
-      <input id="chatSearch" class="input" placeholder="ابحث باسم أو رمز VN..." />
+      <input id="chatSearch" class="input" placeholder="ابحث باسم أو @username أو VN..." />
       <div id="convList" style="display:flex;flex-direction:column;gap:8px;overflow:auto;"></div>
     </aside>
 
     <main class="main-pane" id="mainPane"></main>
   </div>
+
+  <!-- Smooth Inline Modal (Replaces native prompt) -->
+  <div id="vnModal" class="modal-backdrop hidden">
+    <div class="glass modal-box">
+      <h3 id="modalTitle">محادثة جديدة</h3>
+      <input id="modalInput" class="input" placeholder="اسم المحادثة..." />
+      <div class="row" style="justify-content:flex-end;">
+        <button id="modalCancel" class="btn-outline">إلغاء</button>
+        <button id="modalConfirm" class="btn">إنشاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Glass Toast Notification -->
+  <div id="vnToast" class="vn-toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
   <script src="./firebase-config.js"></script>

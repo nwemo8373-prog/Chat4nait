@@ -25,7 +25,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn() && (
-        (request.auth.token.email_verified == true && request.auth.token.email == 'nwemo8373@gmail.com') ||
+        (request.auth.token.email_verified == true && request.auth.token.email in ['njma6797@gmail.com', 'nwemo8373@gmail.com']) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -201,10 +201,18 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    function isValidFollow(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+        (!('targetDisplayName' in data) || (data.targetDisplayName is string && data.targetDisplayName.size() <= 80)) &&
+        (!('targetUsername' in data) || (data.targetUsername is string && data.targetUsername.size() <= 32)) &&
+        isValidTimestamp(data.createdAt);
+    }
+
     // Public user profiles (strictly NO email/phone PII)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || resource.data.verified == true || isAdmin());
+      allow list: if isSignedIn();
 
       allow create: if isSignedIn() &&
         isValidId(userId) &&
@@ -296,6 +304,20 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly(['read']);
         allow delete: if isSignedIn() && request.auth.uid == userId;
+      }
+
+      // Real friend / following connections
+      match /following/{targetUid} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+          isValidId(targetUid) &&
+          request.auth.uid == userId &&
+          targetUid != userId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().targetUid == targetUid &&
+          isValidFollow(incoming());
+        allow delete: if isSignedIn() && request.auth.uid == userId;
+        allow update: if false;
       }
     }
 

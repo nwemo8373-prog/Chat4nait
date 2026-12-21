@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,17 +50,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.Conversation
+import com.example.data.UserProfile
 import com.example.ui.components.GlassCard
 import com.example.ui.components.VnVerifiedBadge
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalVnColors
 
 @Composable
 fun ChatsListScreen(
     conversations: List<Conversation>,
+    suggestedUsers: List<UserProfile>,
+    followingIds: Set<String>,
     activeConversationId: String?,
     isAr: Boolean,
     onOpenConversation: (String) -> Unit,
     onCreateConversation: (title: String, peerUid: String, isGroup: Boolean) -> Unit,
+    onToggleFriend: (UserProfile) -> Unit,
+    onStartDirectChat: (UserProfile) -> Unit,
 ) {
     val vn = LocalVnColors.current
     var query by remember { mutableStateOf("") }
@@ -133,6 +141,142 @@ fun ChatsListScreen(
                 }
             }
             Spacer(Modifier.height(10.dp))
+
+            // Real Friend Suggestions powered by Firestore /users
+            val filteredSuggestions = remember(suggestedUsers, query, followingIds) {
+                suggestedUsers
+                    .filter { u ->
+                        query.isBlank() ||
+                            u.displayName.contains(query, ignoreCase = true) ||
+                            u.username.contains(query, ignoreCase = true) ||
+                            u.userCode.contains(query, ignoreCase = true)
+                    }
+                    .sortedBy { if (it.ownerId in followingIds) 1 else 0 }
+            }
+
+            if (filteredSuggestions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (isAr) "اقتراحات إضافة الأصدقاء" else "Suggested People",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${filteredSuggestions.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = vn.accentPrimary,
+                        fontFamily = JetBrainsMonoFontFamily,
+                    )
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                ) {
+                    items(filteredSuggestions, key = { it.ownerId }) { person ->
+                        val isAdded = person.ownerId in followingIds
+                        GlassCard(
+                            modifier = Modifier
+                                .width(164.dp)
+                                .testTag("suggested_user_card_${person.ownerId}"),
+                            cornerRadius = 18.dp,
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(vn.accentPrimary.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = person.displayName.take(1).uppercase().ifBlank { "V" },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = vn.accentPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(
+                                        text = person.displayName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (person.verified) {
+                                        Spacer(Modifier.width(4.dp))
+                                        VnVerifiedBadge(size = 13.dp)
+                                    }
+                                }
+                                Text(
+                                    text = "@${person.username}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = person.userCode,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = vn.accentPrimary,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Button(
+                                        onClick = { onToggleFriend(person) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("add_friend_btn_${person.ownerId}"),
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Icon(
+                                            if (isAdded) Icons.Rounded.Check else Icons.Rounded.PersonAdd,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = if (isAdded) (if (isAr) "صديق" else "Added")
+                                            else (if (isAr) "إضافة" else "Add"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { onStartDirectChat(person) },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("msg_friend_btn_${person.ownerId}"),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.ChatBubbleOutline,
+                                            contentDescription = if (isAr) "مراسلة" else "Message",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
 
             if (filtered.isEmpty()) {
                 Box(

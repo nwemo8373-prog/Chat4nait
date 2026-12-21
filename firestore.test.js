@@ -10,7 +10,7 @@ let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const ALICE_UID = "alice_123";
 const BOB_UID = "bob_456";
-const ADMIN_EMAIL = "nwemo8373@gmail.com";
+const ADMIN_EMAIL = "njma6797@gmail.com";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -250,3 +250,53 @@ test("QR session allows one-time approval and blocks re-approval", async () => {
     })
   );
 });
+
+test("Signed-in users can list public profiles for Friend Suggestions and manage only their own following list", async () => {
+  const now = new Date(Date.now() - 2000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(BOB_UID).set({
+      ownerId: BOB_UID,
+      displayName: "Bob",
+      username: "bob_vn",
+      userCode: "VN-654321",
+      verified: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  // Public listing works for friend suggestions
+  await assertSucceeds(aliceDb.collection("users").limit(20).get());
+
+  // Self-follow denied
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("following").doc(ALICE_UID).set({
+      ownerId: ALICE_UID,
+      targetUid: ALICE_UID,
+      createdAt: now,
+    })
+  );
+
+  // Follow Bob succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("following").doc(BOB_UID).set({
+      ownerId: ALICE_UID,
+      targetUid: BOB_UID,
+      targetDisplayName: "Bob",
+      targetUsername: "bob_vn",
+      createdAt: now,
+    })
+  );
+
+  // Bob cannot read or mutate Alice's following list
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("following").doc(BOB_UID).get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("following").doc(BOB_UID).delete()
+  );
+});
+

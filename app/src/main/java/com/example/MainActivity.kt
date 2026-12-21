@@ -212,7 +212,7 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                         )
                     }
 
-                    firebaseUid == null && !state.isLocalPreviewMode -> {
+                    firebaseUid == null -> {
                         AuthScreen(
                             isAr = isAr,
                             onToggleLanguage = {
@@ -224,11 +224,10 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                 firebaseUid = auth?.currentUser?.uid
                                 firebaseUid?.let { vm.attachCloudUser(it) }
                             },
-                            onEnterLocalPreview = vm::enterLocalPreviewMode,
                         )
                     }
 
-                    state.needsOnboarding && !state.isLocalPreviewMode -> {
+                    state.needsOnboarding -> {
                         OnboardingProfileScreen(
                             defaultDisplayName = auth?.currentUser?.displayName.orEmpty(),
                             isBusy = state.isBusy,
@@ -283,13 +282,6 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                                             text = "VERA NEGM",
                                                             style = MaterialTheme.typography.titleMedium,
                                                         )
-                                                        if (state.isLocalPreviewMode) {
-                                                            Text(
-                                                                text = if (isAr) "وضع المعاينة المحلية" else "Local Preview",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = vn.warningAmber,
-                                                            )
-                                                        }
                                                     }
                                                 }
                                                 IconButton(
@@ -371,10 +363,14 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                                         Box(modifier = Modifier.weight(0.42f)) {
                                                             ChatsListScreen(
                                                                 conversations = state.conversations,
+                                                                suggestedUsers = state.suggestedUsers,
+                                                                followingIds = state.followingIds,
                                                                 activeConversationId = state.activeConversationId,
                                                                 isAr = isAr,
                                                                 onOpenConversation = { id -> vm.selectConversation(id) },
                                                                 onCreateConversation = vm::createConversation,
+                                                                onToggleFriend = vm::toggleFriend,
+                                                                onStartDirectChat = vm::startDirectChat,
                                                             )
                                                         }
                                                         Box(modifier = Modifier.weight(0.58f)) {
@@ -382,7 +378,7 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                                                 ChatRoomScreen(
                                                                     conversation = activeConv,
                                                                     messages = state.messages.filter { it.conversationId == activeConv.id },
-                                                                    myUserId = state.userProfile?.ownerId ?: "local_preview",
+                                                                    myUserId = firebaseUid.orEmpty(),
                                                                     bubbleStyle = prefs.bubbleStyle,
                                                                     recordingVoice = state.recordingVoice,
                                                                     recordingPaused = state.recordingPaused,
@@ -412,7 +408,7 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                                     ChatRoomScreen(
                                                         conversation = activeConv,
                                                         messages = state.messages.filter { it.conversationId == activeConv.id },
-                                                        myUserId = state.userProfile?.ownerId ?: "local_preview",
+                                                        myUserId = firebaseUid.orEmpty(),
                                                         bubbleStyle = prefs.bubbleStyle,
                                                         recordingVoice = state.recordingVoice,
                                                         recordingPaused = state.recordingPaused,
@@ -441,6 +437,8 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                                 } else {
                                                     ChatsListScreen(
                                                         conversations = state.conversations,
+                                                        suggestedUsers = state.suggestedUsers,
+                                                        followingIds = state.followingIds,
                                                         activeConversationId = state.activeConversationId,
                                                         isAr = isAr,
                                                         onOpenConversation = { id ->
@@ -449,6 +447,11 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                                         },
                                                         onCreateConversation = { title, peer, isGroup ->
                                                             vm.createConversation(title, peer, isGroup)
+                                                            showChatRoomOnPhone = true
+                                                        },
+                                                        onToggleFriend = vm::toggleFriend,
+                                                        onStartDirectChat = { user ->
+                                                            vm.startDirectChat(user)
                                                             showChatRoomOnPhone = true
                                                         },
                                                     )
@@ -505,6 +508,7 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                                                     onReplayIntro = { showSplash = true },
                                                     onSignOut = {
                                                         signOutSafely(context, credentialManager, scope) {
+                                                            vm.clearSession()
                                                             firebaseUid = null
                                                         }
                                                     },
