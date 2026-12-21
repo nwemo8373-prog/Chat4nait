@@ -1,0 +1,43 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Chat Bubble Outer Glow & Border -->
+    <path
+        android:pathData="M24,14 H76 A18,18 0 0,1 94,32 V58 A18,18 0 0,1 76,76 H44 L24,90 V76 A18,18 0 0,1 6,58 V32 A18,18 0 0,1 24,14 Z"
+        android:fillColor="#0D1530"
+        android:strokeWidth="3.2"
+        android:strokeColor="#19D9FF" />
+    <!-- V Monogram (Electric Cyan -> Soft Cyan) -->
+    <path
+        android:pathData="M20,30 H32 L40,54 L47,30 H58 L44,64 H34 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="20"
+                android:startY="30"
+                android:endX="58"
+                android:endY="64"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#19D9FF" />
+                <item android:offset="1.0" android:color="#6BE8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- N Monogram (Metallic Silver -> Pure White) -->
+    <path
+        android:pathData="M50,64 L61,30 H71 L76,47 L81,30 H90 L80,64 H70 L65,46 L60,64 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="50"
+                android:startY="30"
+                android:endX="90"
+                android:endY="64"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFFF" />
+                <item android:offset="1.0" android:color="#AEB9C8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -15,12 +15,6 @@ val CairoFontFamily = FontFamily(
     Font(R.font.cairo, FontWeight.Bold),
 )
 
-val TajawalFontFamily = FontFamily(
-    Font(R.font.tajawal, FontWeight.Normal),
-    Font(R.font.tajawal, FontWeight.Medium),
-    Font(R.font.tajawal, FontWeight.Bold),
-)
-
 val SpaceGroteskFontFamily = FontFamily(
     Font(R.font.space_grotesk, FontWeight.Normal),
     Font(R.font.space_grotesk, FontWeight.Medium),
@@ -39,51 +33,57 @@ fun buildVeraTypography(scale: Float = 1f): Typography {
         displayLarge = TextStyle(
             fontFamily = SpaceGroteskFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = s(36f),
-            lineHeight = s(42f),
+            fontSize = s(32f),
+            lineHeight = s(38f),
             letterSpacing = (-0.5).sp,
         ),
         headlineLarge = TextStyle(
             fontFamily = CairoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = s(26f),
-            lineHeight = s(34f),
+            fontSize = s(24f),
+            lineHeight = s(32f),
         ),
         headlineMedium = TextStyle(
             fontFamily = CairoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = s(21f),
-            lineHeight = s(28f),
+            fontSize = s(22f),
+            lineHeight = s(30f),
         ),
         titleLarge = TextStyle(
             fontFamily = CairoFontFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSize = s(18f),
-            lineHeight = s(25f),
+            lineHeight = s(26f),
         ),
         titleMedium = TextStyle(
             fontFamily = CairoFontFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = s(15.5f),
+            fontSize = s(15f),
             lineHeight = s(22f),
         ),
+        titleSmall = TextStyle(
+            fontFamily = CairoFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = s(13f),
+            lineHeight = s(18f),
+        ),
         bodyLarge = TextStyle(
-            fontFamily = TajawalFontFamily,
+            fontFamily = CairoFontFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = s(15.5f),
+            fontSize = s(15f),
             lineHeight = s(23f),
         ),
         bodyMedium = TextStyle(
-            fontFamily = TajawalFontFamily,
+            fontFamily = CairoFontFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = s(14f),
-            lineHeight = s(20f),
+            fontSize = s(15f),
+            lineHeight = s(22f),
         ),
         bodySmall = TextStyle(
-            fontFamily = TajawalFontFamily,
+            fontFamily = CairoFontFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = s(12.5f),
-            lineHeight = s(17f),
+            fontSize = s(13f),
+            lineHeight = s(19f),
         ),
         labelLarge = TextStyle(
             fontFamily = CairoFontFamily,
@@ -94,14 +94,14 @@ fun buildVeraTypography(scale: Float = 1f): Typography {
         labelMedium = TextStyle(
             fontFamily = CairoFontFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = s(12f),
-            lineHeight = s(16f),
+            fontSize = s(13f),
+            lineHeight = s(18f),
         ),
         labelSmall = TextStyle(
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = s(11f),
-            lineHeight = s(14f),
+            lineHeight = s(15f),
             letterSpacing = 0.4.sp,
         ),
     )

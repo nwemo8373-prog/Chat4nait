@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,15 +21,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.NotificationItem
+import com.example.data.VeraNotificationHelper
 import com.example.data.VeraPreferences
 import com.example.ui.components.GlassCard
 import com.example.ui.components.VnVerifiedBadge
@@ -39,6 +52,14 @@ fun NotificationsScreen(
     onUpdatePrefs: ((VeraPreferences) -> VeraPreferences) -> Unit,
 ) {
     val vn = LocalVnColors.current
+    val context = LocalContext.current
+    var hasPerm by remember { mutableStateOf(VeraNotificationHelper.hasNotificationPermission(context)) }
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPerm = granted
+        if (granted) VeraNotificationHelper.showTestNotification(context, isAr)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -51,6 +72,23 @@ fun NotificationsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.NotificationsActive, null, tint = vn.accentPrimary)
                         Text(if (isAr) "محرك إشعارات VERA NEGM" else "Notifications Engine", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Button(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPerm) {
+                                permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                VeraNotificationHelper.showTestNotification(context, isAr)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("test_notification_btn"),
+                    ) {
+                        Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (hasPerm) (if (isAr) "إرسال إشعار اختباري فوري" else "Send Test Notification")
+                            else (if (isAr) "تفعيل الإشعارات على الجهاز" else "Enable Device Notifications")
+                        )
                     }
                     PrefSwitchRow(if (isAr) "إخفاء معاينة الرسالة" else "Hide message preview", preferences.hideMessagePreview) { v ->
                         onUpdatePrefs { it.copy(hideMessagePreview = v) }

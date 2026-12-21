@@ -24,6 +24,7 @@ import {
   limit,
   serverTimestamp,
   increment,
+  runTransaction,
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const OWNER_ADMIN_EMAILS = ["njma6797@gmail.com", "nwemo8373@gmail.com"];
@@ -543,36 +544,75 @@ async function ensureUserProfile(user) {
   const snap = await getDoc(ref);
   if (snap.exists()) return { id: snap.id, ...snap.data() };
 
-  const baseHandle = sanitizeHandle((user.email || "user").split("@")[0]);
+  const baseHandle = sanitizeHandle((user.email || "user").split("@")[0]).replace(/\./g, "_").slice(0, 15) || "vera";
   const username = `${baseHandle}_${user.uid.slice(0, 4).toLowerCase()}`;
-  const profile = {
-    ownerId: user.uid,
-    displayName: (user.displayName || baseHandle).slice(0, 80),
-    username,
-    userCode: makeUserCode(),
-    bio: "",
-    avatarUrl: (user.photoURL || "").slice(0, 500),
-    coverUrl: "",
-    verified: false,
-    qrToken: crypto.randomUUID().replace(/-/g, "").slice(0, 20),
-    socialLinks: [],
-    followersCount: 0,
-    followingCount: 0,
-    postsCount: 0,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-  await setDoc(ref, profile);
-  await setDoc(doc(db, "users", user.uid, "private", "account"), {
-    ownerId: user.uid,
-    email: user.email || "",
-    phone: user.phoneNumber || "",
-    accountStatus: "ACTIVE",
-    quietHoursEnabled: false,
-    hideMessagePreview: false,
-    updatedAt: serverTimestamp(),
-  });
-  return { id: user.uid, ...profile };
+  const qrToken = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const userCode = makeUserCode();
+    try {
+      const created = await runTransaction(db, async (tx) => {
+        const uRef = doc(db, "usernames", username);
+        const cRef = doc(db, "userCodes", userCode);
+        const pRef = doc(db, "users", user.uid, "private", "account");
+
+        const existingU = await tx.get(uRef);
+        if (existingU.exists() && existingU.data()?.ownerId !== user.uid) {
+          throw new Error("USERNAME_TAKEN");
+        }
+        const existingC = await tx.get(cRef);
+        if (existingC.exists()) {
+          throw new Error("CODE_COLLISION");
+        }
+
+        const profile = {
+          ownerId: user.uid,
+          displayName: (user.displayName || baseHandle).slice(0, 80),
+          username,
+          userCode,
+          bio: "",
+          avatarUrl: (user.photoURL || "").slice(0, 500),
+          coverUrl: "",
+          verified: false,
+          qrToken,
+          socialLinks: [],
+          followersCount: 0,
+          followingCount: 0,
+          postsCount: 0,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        tx.set(uRef, { ownerId: user.uid, username, createdAt: serverTimestamp() });
+        tx.set(cRef, { ownerId: user.uid, userCode, createdAt: serverTimestamp() });
+        tx.set(ref, profile);
+        tx.set(pRef, {
+          ownerId: user.uid,
+          email: user.email || "",
+          phone: user.phoneNumber || "",
+          accountStatus: "ACTIVE",
+          quietHoursEnabled: false,
+          hideMessagePreview: false,
+          updatedAt: serverTimestamp(),
+        });
+        return { id: user.uid, ...profile };
+      });
+      return created;
+    } catch (e) {
+      if (e.message === "CODE_COLLISION") continue;
+      throw e;
+    }
+  }
+  throw new Error("تعذر حجز كود VN فريد، حاول مرة أخرى.");
+}
+
+function showBrowserNotification(title, body) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    new Notification(title, {
+      body: (body || "").slice(0, 140),
+      icon: "./assets/vn-icon-cyan.png",
+    });
+  } catch {}
 }
 
 function subscribeAll(uid) {
@@ -629,8 +669,13 @@ function selectConversation(convId) {
         .sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
       const prevIds = seenMsgIdsByConv.get(convId) || new Set();
       if (loadedConvs.has(convId)) {
-        const hasNewIncoming = docs.some((m) => !prevIds.has(m.id) && m.senderId && m.senderId !== state.uid);
-        if (hasNewIncoming) playMessageSound("received");
+        const incoming = docs.filter((m) => !prevIds.has(m.id) && m.senderId && m.senderId !== state.uid);
+        if (incoming.length) {
+          playMessageSound("received");
+          const last = incoming[incoming.length - 1];
+          const conv = state.conversations.find((c) => c.id === convId);
+          showBrowserNotification(conv?.title || "VERA NEGM", last.type === "VOICE" ? "رسالة صوتية جديدة" : last.text);
+        }
       } else {
         loadedConvs.add(convId);
       }
@@ -852,8 +897,9 @@ function buildPersonCard(person, idx) {
 
   const msgBtn = document.createElement("button");
   msgBtn.className = "btn-outline";
-  msgBtn.textContent = "💬";
+  msgBtn.innerHTML = `<span class="material-symbols-rounded">chat_bubble</span>`;
   msgBtn.title = "مراسلة";
+  msgBtn.setAttribute("aria-label", "مراسلة");
   msgBtn.onclick = (e) => { e.stopPropagation(); openDirectChatWith(person); };
 
   actions.append(addBtn, msgBtn);
@@ -869,7 +915,8 @@ function buildVoiceBubble(m) {
   const playBtn = document.createElement("button");
   playBtn.className = "voice-play-btn";
   playBtn.title = isPlaying ? "إيقاف مؤقت" : "تشغيل الرسالة الصوتية";
-  playBtn.textContent = isPlaying ? "⏸" : "▶";
+  playBtn.setAttribute("aria-label", playBtn.title);
+  playBtn.innerHTML = `<span class="material-symbols-rounded">${isPlaying ? "pause" : "play_arrow"}</span>`;
   playBtn.onclick = () => togglePlayVoiceMessage(m.id);
 
   const peaks = voicePeaksMap.get(m.id) || [
@@ -1010,9 +1057,10 @@ function renderMain() {
 
       const cancelBtn = document.createElement("button");
       cancelBtn.className = "btn-outline btn-danger";
-      cancelBtn.style.minHeight = "40px";
-      cancelBtn.textContent = "🗑";
+      cancelBtn.style.minHeight = "44px";
+      cancelBtn.innerHTML = `<span class="material-symbols-rounded">delete</span>`;
       cancelBtn.title = "إلغاء التسجيل";
+      cancelBtn.setAttribute("aria-label", "إلغاء التسجيل");
       cancelBtn.onclick = cancelVoiceRecording;
 
       const recDot = document.createElement("span");
@@ -1032,14 +1080,15 @@ function renderMain() {
 
       const pauseBtn = document.createElement("button");
       pauseBtn.className = "btn-outline";
-      pauseBtn.style.minHeight = "40px";
-      pauseBtn.textContent = state.isPaused ? "▶" : "⏸";
+      pauseBtn.style.minHeight = "44px";
+      pauseBtn.innerHTML = `<span class="material-symbols-rounded">${state.isPaused ? "play_arrow" : "pause"}</span>`;
       pauseBtn.title = state.isPaused ? "استئناف" : "إيقاف مؤقت";
+      pauseBtn.setAttribute("aria-label", pauseBtn.title);
       pauseBtn.onclick = togglePauseRecording;
 
       const sendVoice = document.createElement("button");
       sendVoice.className = "btn";
-      sendVoice.style.minHeight = "40px";
+      sendVoice.style.minHeight = "44px";
       sendVoice.textContent = "إرسال";
       sendVoice.onclick = sendVoiceRecording;
 
@@ -1054,8 +1103,9 @@ function renderMain() {
 
       const micBtn = document.createElement("button");
       micBtn.className = "mic-btn";
-      micBtn.textContent = "🎙️";
+      micBtn.innerHTML = `<span class="material-symbols-rounded">mic</span>`;
       micBtn.title = "تسجيل رسالة صوتية";
+      micBtn.setAttribute("aria-label", "تسجيل رسالة صوتية");
       micBtn.onclick = () => {
         if (!conv) { showToast("اختر أو أنشئ محادثة أولاً"); return; }
         startVoiceRecording();
@@ -1271,6 +1321,26 @@ function renderMain() {
   b4.className = "btn-outline";
   b4.textContent = "تجربة نغمة Android Horizon";
   b4.onclick = () => playChime("android_horizon");
-  card.append(h, b1, b2, bSfx, previewRow, b3, b4);
+  const bNotif = document.createElement("button");
+  const notifGranted = "Notification" in window && Notification.permission === "granted";
+  bNotif.className = notifGranted ? "btn-outline" : "btn";
+  bNotif.textContent = notifGranted
+    ? "إرسال إشعار متصفح اختباري"
+    : "تفعيل إشعارات المتصفح الحقيقية";
+  bNotif.onclick = async () => {
+    if (!("Notification" in window)) {
+      showToast("المتصفح لا يدعم إشعارات النظام");
+      return;
+    }
+    const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (perm === "granted") {
+      showBrowserNotification("VERA NEGM • إشعار نشط", "إشعارات الويب تعمل بنجاح 100%!");
+      showToast("تم تفعيل الإشعارات");
+      renderMain();
+    } else {
+      showToast("تم رفض صلاحية الإشعارات من المتصفح");
+    }
+  };
+  card.append(h, bNotif, b1, b2, bSfx, previewRow, b3, b4);
   pane.appendChild(card);
 }

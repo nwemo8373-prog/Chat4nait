@@ -2,42 +2,42 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core VERA NEGM Luxury Palette
-val DeepNavyVoid = Color(0xFF03060D)
-val DeepNavyBase = Color(0xFF060A14)
-val DeepNavySurface = Color(0xFF0B1221)
-val DeepNavyCard = Color(0xFF10192D)
-val DeepNavyElevated = Color(0xFF16223B)
-val ObsidianBlack = Color(0xFF05070B)
+// Core VERA NEGM Official Palette (Dark Mode - Primary)
+val DeepNavyVoid = Color(0xFF040710)
+val DeepNavyBase = Color(0xFF070B17)
+val DeepNavySurface = Color(0xFF0D1530)
+val DeepNavyCard = Color(0xFF0D1530)
+val DeepNavyElevated = Color(0xFF122145)
+val ObsidianBlack = Color(0xFF050812)
 
 // Primary Accents
-val ElectricCyan = Color(0xFF00E5FF)
-val ElectricCyanSoft = Color(0xFF66F0FF)
-val ElectricCyanDeep = Color(0xFF0097B2)
-val ElectricCyanGlow = Color(0x3300E5FF)
+val ElectricCyan = Color(0xFF19D9FF)
+val ElectricCyanSoft = Color(0xFF6BE8FF)
+val ElectricCyanDeep = Color(0xFF00708A)
+val ElectricCyanGlow = Color(0x3319D9FF)
 
-// Alternate Accent inspired by user's uploaded VN logo mark
+// Alternate Accent
 val CrimsonVn = Color(0xFFFF3B1F)
 val CrimsonVnSoft = Color(0xFFFF725C)
 val CrimsonVnDeep = Color(0xFFC4200A)
 
 // Silver & Neutrals
-val PureWhite = Color(0xFFF6F9FE)
-val SilverBright = Color(0xFFD5E0EE)
-val SilverMuted = Color(0xFF8FA0B8)
-val SilverDim = Color(0xFF53637A)
-val HairlineDark = Color(0x289AB6DB)
+val PureWhite = Color(0xFFFFFFFF)
+val SilverBright = Color(0xFFDCE4EE)
+val SilverMuted = Color(0xFFAEB9C8)
+val SilverDim = Color(0xFF64748B)
+val HairlineDark = Color(0xFF1E2A4A)
 
-// Verified Badge Blue (platform-official verification mark)
+// Semantic Colors
 val VerifiedBlue = Color(0xFF1DA1F2)
 val EmeraldOnline = Color(0xFF22C55E)
 val AmberWarn = Color(0xFFF59E0B)
-val DangerRed = Color(0xFFEF4444)
+val DangerRed = Color(0xFFFF6B7A)
 
 // Light Luxury Palette
-val LightCanvas = Color(0xFFF2F5FA)
+val LightCanvas = Color(0xFFF5F7FB)
 val LightSurface = Color(0xFFFFFFFF)
-val LightCard = Color(0xFFEAF0F7)
-val LightInk = Color(0xFF0A1224)
-val LightMuted = Color(0xFF51627A)
-val HairlineLight = Color(0x240A1224)
+val LightCard = Color(0xFFFFFFFF)
+val LightInk = Color(0xFF0B1224)
+val LightMuted = Color(0xFF52607A)
+val HairlineLight = Color(0xFFD8E0EC)

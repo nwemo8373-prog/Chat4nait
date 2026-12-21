@@ -133,6 +133,7 @@ fun ChatRoomScreen(
         // Header
         Surface(
             color = vn.glassSurface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 2.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -203,7 +204,8 @@ fun ChatRoomScreen(
                 ) {
                     Surface(
                         shape = bubbleShape,
-                        color = if (mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else vn.glassSurface,
+                        color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .widthIn(max = 310.dp)
                             .clickable { replyTarget = msg.text.take(40) },
@@ -357,7 +359,11 @@ fun ChatRoomScreen(
         }
 
         // Input bar or active Voice Recorder
-        Surface(color = vn.glassSurface, modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = vn.glassSurface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             if (recordingVoice) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),

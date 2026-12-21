@@ -16,6 +16,7 @@ import com.example.data.SoundEngine
 import com.example.data.StoryItem
 import com.example.data.TranscriptionService
 import com.example.data.UserProfile
+import com.example.data.VeraNotificationHelper
 import com.example.data.VeraPreferences
 import com.example.data.VeraRepository
 import com.example.data.VoiceRecorderHelper
@@ -101,6 +102,8 @@ class VeraViewModel(
     private var messagesJob: Job? = null
     private val seenMessageIdsByConv = mutableMapOf<String, Set<String>>()
     private val initialMessagesLoadedConvs = mutableSetOf<String>()
+    private val seenNotificationIds = mutableSetOf<String>()
+    private var initialNotificationsLoaded = false
 
     fun attachCloudUser(uid: String) {
         if (activeUserId == uid && _uiState.value.userProfile != null) return
@@ -167,7 +170,37 @@ class VeraViewModel(
         viewModelScope.launch {
             repository.observeNotifications(uid)
                 .catch { e -> handleStreamError(e) }
-                .collect { list -> _uiState.update { it.copy(notifications = list) } }
+                .collect { list ->
+                    val p = preferences.value
+                    if (initialNotificationsLoaded) {
+                        val fresh = list.filter { it.id !in seenNotificationIds && !it.read && it.actorUid != uid }
+                        fresh.take(3).forEach { n ->
+                            val (allowed, channel) = when (n.type) {
+                                "MESSAGE" -> p.notifyMessages to VeraNotificationHelper.CHANNEL_MESSAGES
+                                "SECURITY" -> p.notifySecurity to VeraNotificationHelper.CHANNEL_SECURITY
+                                else -> p.notifySocial to VeraNotificationHelper.CHANNEL_SOCIAL
+                            }
+                            if (allowed) {
+                                VeraNotificationHelper.showNotification(
+                                    context = appContext,
+                                    channelId = channel,
+                                    notificationId = n.id.hashCode(),
+                                    title = n.title.ifBlank { "VERA NEGM" },
+                                    body = n.body,
+                                    hidePreview = p.hideMessagePreview && n.type == "MESSAGE",
+                                    quietHours = p.quietHoursEnabled,
+                                )
+                                if (p.messageSoundsEnabled && !p.quietHoursEnabled) {
+                                    soundEngine.playMessageReceived()
+                                }
+                            }
+                        }
+                    } else {
+                        initialNotificationsLoaded = true
+                    }
+                    seenNotificationIds.addAll(list.map { it.id })
+                    _uiState.update { it.copy(notifications = list) }
+                }
         }
         viewModelScope.launch {
             repository.observeSuggestedUsers(uid)
@@ -188,6 +221,8 @@ class VeraViewModel(
         messagesJob = null
         seenMessageIdsByConv.clear()
         initialMessagesLoadedConvs.clear()
+        seenNotificationIds.clear()
+        initialNotificationsLoaded = false
         soundEngine.stop()
         voiceHelper.stopPlayback()
         voiceHelper.cancelRecording()
@@ -233,6 +268,10 @@ class VeraViewModel(
                 .onSuccess { id -> selectConversation(id) }
                 .onFailure { e -> _uiState.update { it.copy(errorMessage = e.message) } }
         }
+    }
+
+    suspend fun checkUsernameAvailable(username: String): Boolean? {
+        return repository.isUsernameAvailable(username).getOrNull()
     }
 
     fun completeOnboarding(displayName: String, username: String, bio: String) {

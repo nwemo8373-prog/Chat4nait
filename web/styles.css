@@ -1,17 +1,19 @@
 :root {
-  --vn-void: #03060d;
-  --vn-bg: #060a14;
-  --vn-surface: rgba(12, 20, 38, 0.72);
-  --vn-card: rgba(15, 25, 46, 0.80);
-  --vn-border: rgba(154, 182, 219, 0.18);
-  --vn-border-strong: rgba(0, 229, 255, 0.36);
-  --vn-accent: #00e5ff;
-  --vn-accent-soft: #66f0ff;
-  --vn-accent-glow: rgba(0, 229, 255, 0.22);
-  --vn-text: #f6f9fe;
-  --vn-muted: #8fa0b8;
+  --vn-void: #040710;
+  --vn-bg: #070b17;
+  --vn-surface: #0d1530;
+  --vn-card: #0d1530;
+  --vn-elevated: #122145;
+  --vn-border: #1e2a4a;
+  --vn-border-strong: rgba(25, 217, 255, 0.45);
+  --vn-accent: #19d9ff;
+  --vn-accent-soft: #6be8ff;
+  --vn-accent-glow: rgba(25, 217, 255, 0.22);
+  --vn-on-accent: #070b17;
+  --vn-text: #ffffff;
+  --vn-muted: #aeb9c8;
   --vn-blue: #1da1f2;
-  --vn-danger: #ef4444;
+  --vn-danger: #ff6b7a;
   --vn-green: #22c55e;
   --vn-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -20,17 +22,29 @@ body.theme-crimson {
   --vn-accent: #ff3b1f;
   --vn-accent-soft: #ff7a66;
   --vn-accent-glow: rgba(255, 59, 31, 0.24);
-  --vn-border-strong: rgba(255, 59, 31, 0.42);
+  --vn-border-strong: rgba(255, 59, 31, 0.45);
+  --vn-on-accent: #ffffff;
 }
 
 body.theme-light {
   --vn-void: #e6ecf5;
-  --vn-bg: #f3f6fb;
-  --vn-surface: rgba(255, 255, 255, 0.86);
-  --vn-card: rgba(255, 255, 255, 0.94);
-  --vn-border: rgba(10, 18, 36, 0.12);
-  --vn-text: #0a1224;
-  --vn-muted: #51627a;
+  --vn-bg: #f5f7fb;
+  --vn-surface: #ffffff;
+  --vn-card: #ffffff;
+  --vn-elevated: #ebf0f8;
+  --vn-border: #d8e0ec;
+  --vn-accent: #00708a;
+  --vn-accent-soft: #19d9ff;
+  --vn-on-accent: #ffffff;
+  --vn-text: #0b1224;
+  --vn-muted: #52607a;
+}
+
+.material-symbols-rounded {
+  font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+  font-size: 22px;
+  line-height: 1;
+  user-select: none;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -208,12 +222,12 @@ body {
 .card {
   background: var(--vn-card);
   border: 1px solid var(--vn-border);
-  border-radius: 20px;
+  border-radius: 16px;
   padding: 16px;
   transition:
-    transform 0.32s var(--vn-ease),
-    border-color 0.32s var(--vn-ease),
-    box-shadow 0.32s var(--vn-ease);
+    transform 0.26s var(--vn-ease),
+    border-color 0.26s var(--vn-ease),
+    box-shadow 0.26s var(--vn-ease);
 }
 .card-interactive {
   cursor: pointer;
@@ -295,16 +309,16 @@ body {
   justify-content: center;
   gap: 8px;
   background: linear-gradient(135deg, var(--vn-accent), var(--vn-accent-soft));
-  color: #03060d;
+  color: var(--vn-on-accent);
   border: none;
-  border-radius: 13px;
+  border-radius: 14px;
   padding: 11px 18px;
-  min-height: 44px;
+  min-height: 48px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
   box-shadow: 0 8px 24px var(--vn-accent-glow);
-  transition: transform 0.26s var(--vn-ease), box-shadow 0.26s var(--vn-ease), filter 0.26s var(--vn-ease);
+  transition: transform 0.24s var(--vn-ease), box-shadow 0.24s var(--vn-ease), filter 0.24s var(--vn-ease);
 }
 .btn::after {
   content: "";
@@ -340,13 +354,13 @@ body {
   background: rgba(255, 255, 255, 0.03);
   color: var(--vn-text);
   border: 1px solid var(--vn-border);
-  border-radius: 13px;
+  border-radius: 14px;
   padding: 9px 15px;
-  min-height: 44px;
+  min-height: 48px;
   cursor: pointer;
   font-family: inherit;
   font-weight: 600;
-  transition: transform 0.26s var(--vn-ease), border-color 0.26s var(--vn-ease), background 0.26s var(--vn-ease), color 0.26s var(--vn-ease);
+  transition: transform 0.24s var(--vn-ease), border-color 0.24s var(--vn-ease), background 0.24s var(--vn-ease), color 0.24s var(--vn-ease);
 }
 .btn-outline:hover {
   transform: translateY(-2px);
@@ -613,19 +627,26 @@ body.theme-light .input { background: rgba(10, 18, 36, 0.05); }
   box-shadow: 0 0 18px var(--vn-accent-glow);
 }
 
-/* Message Bubbles */
+/* Message Bubbles matching Android (#19D9FF outgoing / #122145 incoming) */
 .msg-bubble {
   max-width: 78%;
   padding: 12px 16px;
   border-radius: 18px;
   border: 1px solid var(--vn-border);
-  background: rgba(255, 255, 255, 0.04);
-  animation: vnRevealUp 0.35s var(--vn-ease) forwards;
+  background: var(--vn-elevated);
+  color: var(--vn-text);
+  animation: vnRevealUp 0.24s var(--vn-ease) forwards;
 }
 .msg-bubble.mine {
   align-self: flex-end;
-  background: linear-gradient(135deg, var(--vn-accent-glow), rgba(0, 229, 255, 0.08));
-  border-color: var(--vn-border-strong);
+  background: var(--vn-accent);
+  color: var(--vn-on-accent);
+  border-color: transparent;
+  font-weight: 500;
+}
+.msg-bubble.mine .muted {
+  color: var(--vn-on-accent);
+  opacity: 0.78;
 }
 
 /* Glass Toast */

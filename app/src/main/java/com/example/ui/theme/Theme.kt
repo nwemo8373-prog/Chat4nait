@@ -46,10 +46,10 @@ val LocalVnColors = staticCompositionLocalOf {
 
 private val VeraShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable
@@ -62,15 +62,15 @@ fun VeraNegmTheme(
     val accent = if (accentStyle == VnAccentStyle.CYAN) ElectricCyan else CrimsonVn
     val accentSoft = if (accentStyle == VnAccentStyle.CYAN) ElectricCyanSoft else CrimsonVnSoft
     val accentDeep = if (accentStyle == VnAccentStyle.CYAN) ElectricCyanDeep else CrimsonVnDeep
-    val onAccent = if (accentStyle == VnAccentStyle.CYAN) DeepNavyVoid else PureWhite
+    val onAccent = if (accentStyle == VnAccentStyle.CYAN) DeepNavyBase else PureWhite
 
     val colorScheme = if (darkTheme) {
         darkColorScheme(
             primary = accent,
             onPrimary = onAccent,
-            primaryContainer = accentDeep.copy(alpha = 0.25f),
+            primaryContainer = DeepNavyElevated,
             onPrimaryContainer = accentSoft,
-            secondary = SilverBright,
+            secondary = SilverMuted,
             onSecondary = DeepNavyBase,
             secondaryContainer = DeepNavyElevated,
             onSecondaryContainer = PureWhite,
@@ -80,12 +80,12 @@ fun VeraNegmTheme(
             onBackground = PureWhite,
             surface = DeepNavySurface,
             onSurface = PureWhite,
-            surfaceVariant = DeepNavyCard,
+            surfaceVariant = DeepNavyElevated,
             onSurfaceVariant = SilverMuted,
             outline = HairlineDark,
-            outlineVariant = Color(0x18FFFFFF),
+            outlineVariant = Color(0xFF1E2A4A),
             error = DangerRed,
-            onError = PureWhite,
+            onError = DeepNavyBase,
         )
     } else {
         lightColorScheme(
@@ -95,7 +95,7 @@ fun VeraNegmTheme(
             onPrimaryContainer = LightInk,
             secondary = LightInk,
             onSecondary = PureWhite,
-            secondaryContainer = LightCard,
+            secondaryContainer = Color(0xFFEAF0F7),
             onSecondaryContainer = LightInk,
             tertiary = VerifiedBlue,
             onTertiary = PureWhite,
@@ -103,26 +103,26 @@ fun VeraNegmTheme(
             onBackground = LightInk,
             surface = LightSurface,
             onSurface = LightInk,
-            surfaceVariant = LightCard,
+            surfaceVariant = Color(0xFFEBF0F8),
             onSurfaceVariant = LightMuted,
             outline = HairlineLight,
-            outlineVariant = Color(0x140A1224),
+            outlineVariant = Color(0xFFE2E8F0),
             error = DangerRed,
             onError = PureWhite,
         )
     }
 
     val extended = VnExtendedColors(
-        glassSurface = if (darkTheme) Color(0xC20D1628) else Color(0xE8FFFFFF),
+        glassSurface = if (darkTheme) Color(0xEB0D1530) else Color(0xF5FFFFFF),
         glassBorder = if (darkTheme) HairlineDark else HairlineLight,
         glowTint = accent.copy(alpha = if (darkTheme) 0.22f else 0.12f),
         badgeBlue = VerifiedBlue,
         onlineGreen = EmeraldOnline,
         warningAmber = AmberWarn,
-        silverAccent = if (darkTheme) SilverBright else LightMuted,
+        silverAccent = if (darkTheme) SilverMuted else LightMuted,
         accentPrimary = if (darkTheme) accent else if (accentStyle == VnAccentStyle.CYAN) ElectricCyanDeep else CrimsonVn,
         accentSecondary = accentSoft,
-        voidBg = if (darkTheme) DeepNavyVoid else Color(0xFFE7EDF6),
+        voidBg = if (darkTheme) DeepNavyVoid else Color(0xFFE6ECF5),
         isDark = darkTheme,
     )
 

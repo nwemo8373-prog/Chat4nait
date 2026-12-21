@@ -53,7 +53,7 @@ import com.example.ui.theme.SpaceGroteskFontFamily
 import kotlinx.coroutines.delay
 
 /**
- * Bold diagonal VN monogram matching the user's uploaded emblem geometry.
+ * Sharp VN monogram inside a sleek speech bubble with metallic silver and Electric Cyan glow.
  */
 @Composable
 fun VnLogoMark(
@@ -62,34 +62,87 @@ fun VnLogoMark(
     primaryColor: Color = LocalVnColors.current.accentPrimary,
     secondaryColor: Color = MaterialTheme.colorScheme.onBackground,
 ) {
+    val vn = LocalVnColors.current
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
+
+        // Speech bubble path
+        val bubblePath = Path().apply {
+            val r = w * 0.18f
+            val left = w * 0.06f
+            val right = w * 0.94f
+            val top = h * 0.10f
+            val bottom = h * 0.78f
+            moveTo(left + r, top)
+            lineTo(right - r, top)
+            quadraticTo(right, top, right, top + r)
+            lineTo(right, bottom - r)
+            quadraticTo(right, bottom, right - r, bottom)
+            lineTo(w * 0.44f, bottom)
+            lineTo(w * 0.24f, h * 0.92f)
+            lineTo(w * 0.24f, bottom)
+            lineTo(left + r, bottom)
+            quadraticTo(left, bottom, left, bottom - r)
+            lineTo(left, top + r)
+            quadraticTo(left, top, left + r, top)
+            close()
+        }
+
+        // Subtle cyan outer bloom
+        drawPath(
+            path = bubblePath,
+            color = primaryColor.copy(alpha = 0.22f),
+            style = Stroke(width = w * 0.07f, join = StrokeJoin.Round),
+        )
+        // Dark metallic interior fill
+        drawPath(
+            path = bubblePath,
+            brush = Brush.verticalGradient(
+                colors = if (vn.isDark) listOf(Color(0xFF122145), Color(0xFF0D1530))
+                else listOf(Color(0xFF0D1530), Color(0xFF070B17))
+            ),
+        )
+        // Sharp glowing rim
+        drawPath(
+            path = bubblePath,
+            brush = Brush.linearGradient(
+                colors = listOf(primaryColor, Color(0xFFAEB9C8).copy(alpha = 0.85f), primaryColor)
+            ),
+            style = Stroke(width = w * 0.032f, join = StrokeJoin.Round),
+        )
+
         val vPath = Path().apply {
-            moveTo(w * 0.05f, h * 0.24f)
-            lineTo(w * 0.22f, h * 0.24f)
-            lineTo(w * 0.32f, h * 0.54f)
-            lineTo(w * 0.41f, h * 0.24f)
-            lineTo(w * 0.57f, h * 0.24f)
-            lineTo(w * 0.38f, h * 0.78f)
-            lineTo(w * 0.23f, h * 0.78f)
+            moveTo(w * 0.20f, h * 0.28f)
+            lineTo(w * 0.32f, h * 0.28f)
+            lineTo(w * 0.39f, h * 0.50f)
+            lineTo(w * 0.45f, h * 0.28f)
+            lineTo(w * 0.56f, h * 0.28f)
+            lineTo(w * 0.43f, h * 0.62f)
+            lineTo(w * 0.33f, h * 0.62f)
             close()
         }
         val nPath = Path().apply {
-            moveTo(w * 0.44f, h * 0.78f)
-            lineTo(w * 0.61f, h * 0.24f)
-            lineTo(w * 0.76f, h * 0.24f)
-            lineTo(w * 0.84f, h * 0.51f)
-            lineTo(w * 0.91f, h * 0.24f)
-            lineTo(w * 1.00f, h * 0.24f)
-            lineTo(w * 0.85f, h * 0.78f)
-            lineTo(w * 0.71f, h * 0.78f)
-            lineTo(w * 0.64f, h * 0.50f)
-            lineTo(w * 0.56f, h * 0.78f)
+            moveTo(w * 0.49f, h * 0.62f)
+            lineTo(w * 0.59f, h * 0.28f)
+            lineTo(w * 0.69f, h * 0.28f)
+            lineTo(w * 0.74f, h * 0.46f)
+            lineTo(w * 0.79f, h * 0.28f)
+            lineTo(w * 0.87f, h * 0.28f)
+            lineTo(w * 0.77f, h * 0.62f)
+            lineTo(w * 0.67f, h * 0.62f)
+            lineTo(w * 0.63f, h * 0.45f)
+            lineTo(w * 0.58f, h * 0.62f)
             close()
         }
-        drawPath(vPath, color = primaryColor)
-        drawPath(nPath, color = secondaryColor)
+        drawPath(
+            path = vPath,
+            brush = Brush.linearGradient(listOf(primaryColor, vn.accentSecondary)),
+        )
+        drawPath(
+            path = nPath,
+            brush = Brush.linearGradient(listOf(Color.White, Color(0xFFAEB9C8))),
+        )
     }
 }
 
@@ -257,7 +310,7 @@ fun VnVerifiedBadge(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {

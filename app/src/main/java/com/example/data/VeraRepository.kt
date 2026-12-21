@@ -93,90 +93,120 @@ class VeraRepository(private val context: Context) {
             .collect { emit(it) }
     }
 
-    /** Creates initial profile with unique @username and immutable VN-xxxxxx code. */
+    /** Checks whether a sanitized username (3..20 chars, lowercase letters/digits/_) is free. */
+    suspend fun isUsernameAvailable(rawUsername: String): Result<Boolean> {
+        val uid = try { requireUid() } catch (e: Exception) { return Result.failure(e) }
+        val username = rawUsername.trim().lowercase().removePrefix("@").replace(Regex("[^a-z0-9_]"), "")
+        if (username.length !in 3..20) return Result.success(false)
+        return try {
+            val snap = requireDb().collection("usernames").document(username).get().await()
+            Result.success(!snap.exists() || snap.getString("ownerId") == uid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Creates initial profile with atomic Firestore Transaction reserving unique username and VN-xxxxxx userCode. */
     suspend fun createInitialProfile(
         displayName: String,
         rawUsername: String,
         bio: String,
     ): Result<UserProfile> {
         val uid = try { requireUid() } catch (e: Exception) { return Result.failure(e) }
-        val username = sanitizeUsername(rawUsername)
-        if (username.length < 3) {
-            return Result.failure(IllegalArgumentException("اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل."))
+        val username = rawUsername.trim().lowercase().removePrefix("@").replace(Regex("[^a-z0-9_]"), "")
+        if (username.length !in 3..20) {
+            return Result.failure(IllegalArgumentException("اسم المستخدم يجب أن يكون بين 3 و20 حرفاً إنجليزياً صغيراً أو أرقاماً أو _."))
         }
         val cleanName = displayName.trim().ifBlank { username }
-        val userCode = generateVeraUserCode()
         val qrToken = UUID.randomUUID().toString().replace("-", "").take(20)
         val firestore = try { requireDb() } catch (e: Exception) { return Result.failure(e) }
 
-        return try {
-            // Check username availability
-            val existingUser = firestore.collection("usernames").document(username).get().await()
-            if (existingUser.exists() && existingUser.getString("ownerId") != uid) {
-                return Result.failure(IllegalStateException("اسم المستخدم @$username مستخدم بالفعل."))
+        var lastError: Exception? = null
+        repeat(5) {
+            val userCode = generateVeraUserCode()
+            try {
+                firestore.runTransaction { tx ->
+                    val usernameRef = firestore.collection("usernames").document(username)
+                    val codeRef = firestore.collection("userCodes").document(userCode)
+                    val userRef = firestore.collection("users").document(uid)
+                    val privateRef = userRef.collection("private").document("account")
+
+                    val existingUsername = tx.get(usernameRef)
+                    if (existingUsername.exists() && existingUsername.getString("ownerId") != uid) {
+                        throw IllegalStateException("USERNAME_TAKEN")
+                    }
+                    val existingCode = tx.get(codeRef)
+                    if (existingCode.exists()) {
+                        throw IllegalStateException("CODE_COLLISION")
+                    }
+
+                    val now = FieldValue.serverTimestamp()
+                    tx.set(usernameRef, mapOf("ownerId" to uid, "username" to username, "createdAt" to now))
+                    tx.set(codeRef, mapOf("ownerId" to uid, "userCode" to userCode, "createdAt" to now))
+                    tx.set(
+                        userRef,
+                        mapOf(
+                            "ownerId" to uid,
+                            "displayName" to cleanName.take(80),
+                            "username" to username,
+                            "userCode" to userCode,
+                            "bio" to bio.trim().take(280),
+                            "avatarUrl" to (auth?.currentUser?.photoUrl?.toString().orEmpty().take(500)),
+                            "coverUrl" to "",
+                            "verified" to false,
+                            "qrToken" to qrToken,
+                            "socialLinks" to emptyList<String>(),
+                            "followersCount" to 0L,
+                            "followingCount" to 0L,
+                            "postsCount" to 0L,
+                            "createdAt" to now,
+                            "updatedAt" to now,
+                        )
+                    )
+                    tx.set(
+                        privateRef,
+                        mapOf(
+                            "ownerId" to uid,
+                            "email" to (auth?.currentUser?.email.orEmpty().take(160)),
+                            "phone" to (auth?.currentUser?.phoneNumber.orEmpty().take(32)),
+                            "accountStatus" to "ACTIVE",
+                            "quietHoursEnabled" to false,
+                            "hideMessagePreview" to false,
+                            "updatedAt" to now,
+                        )
+                    )
+                }.await()
+
+                return Result.success(
+                    UserProfile(
+                        id = uid,
+                        ownerId = uid,
+                        displayName = cleanName,
+                        username = username,
+                        userCode = userCode,
+                        bio = bio.trim(),
+                        avatarUrl = auth?.currentUser?.photoUrl?.toString().orEmpty(),
+                        verified = false,
+                        qrToken = qrToken,
+                    )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.message?.contains("USERNAME_TAKEN") == true) {
+                    return Result.failure(IllegalStateException("اسم المستخدم @$username محجوز بالفعل، اختر اسماً آخر."))
+                }
+                if (e.message?.contains("CODE_COLLISION") == true) {
+                    lastError = e
+                    return@repeat
+                }
+                handleFirestoreError(e, OperationType.CREATE, "users/$uid")
+                return Result.failure(e)
             }
-            val now = FieldValue.serverTimestamp()
-            val batch = firestore.batch()
-            batch.set(
-                firestore.collection("usernames").document(username),
-                mapOf("ownerId" to uid, "username" to username, "createdAt" to now)
-            )
-            batch.set(
-                firestore.collection("userCodes").document(userCode),
-                mapOf("ownerId" to uid, "userCode" to userCode, "createdAt" to now)
-            )
-            batch.set(
-                firestore.collection("users").document(uid),
-                mapOf(
-                    "ownerId" to uid,
-                    "displayName" to cleanName.take(80),
-                    "username" to username.take(32),
-                    "userCode" to userCode,
-                    "bio" to bio.trim().take(280),
-                    "avatarUrl" to (auth?.currentUser?.photoUrl?.toString().orEmpty().take(500)),
-                    "coverUrl" to "",
-                    "verified" to false,
-                    "qrToken" to qrToken,
-                    "socialLinks" to emptyList<String>(),
-                    "followersCount" to 0L,
-                    "followingCount" to 0L,
-                    "postsCount" to 0L,
-                    "createdAt" to now,
-                    "updatedAt" to now,
-                )
-            )
-            batch.set(
-                firestore.collection("users").document(uid).collection("private").document("account"),
-                mapOf(
-                    "ownerId" to uid,
-                    "email" to (auth?.currentUser?.email.orEmpty().take(160)),
-                    "phone" to (auth?.currentUser?.phoneNumber.orEmpty().take(32)),
-                    "accountStatus" to "ACTIVE",
-                    "quietHoursEnabled" to false,
-                    "hideMessagePreview" to false,
-                    "updatedAt" to now,
-                )
-            )
-            batch.commit().await()
-            Result.success(
-                UserProfile(
-                    id = uid,
-                    ownerId = uid,
-                    displayName = cleanName,
-                    username = username,
-                    userCode = userCode,
-                    bio = bio.trim(),
-                    avatarUrl = auth?.currentUser?.photoUrl?.toString().orEmpty(),
-                    verified = false,
-                    qrToken = qrToken,
-                )
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, "users/$uid")
-            Result.failure(e)
         }
+        return Result.failure(lastError ?: IllegalStateException("تعذر توليد كود VN فريد، حاول مرة أخرى."))
     }
 
     suspend fun updateProfile(displayName: String, bio: String): Result<Unit> {
@@ -385,16 +415,38 @@ class VeraRepository(private val context: Context) {
             if (!transcript.isNullOrBlank()) payload["transcript"] = transcript.take(4000)
             if (!transcriptLang.isNullOrBlank()) payload["transcriptLang"] = transcriptLang.take(20)
 
+            val previewText = if (type == "VOICE") "رسالة صوتية (${voiceDurationSec}ث)" else text.take(120)
+            val allMembers = (memberUids + uid).distinct()
             val batch = firestore.batch()
             batch.set(msgRef, payload.filterValues { it != null })
             batch.update(
                 firestore.collection("conversations").document(convId),
                 mapOf(
-                    "lastMessage" to (if (type == "VOICE") "رسالة صوتية (${voiceDurationSec}ث)" else text.take(120)),
+                    "lastMessage" to previewText,
                     "lastSenderId" to uid,
                     "updatedAt" to now,
                 )
             )
+            // Deliver real Firestore notifications to every other member in the conversation
+            val senderName = (auth?.currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "VERA NEGM").take(80)
+            allMembers.filter { it != uid && it.isNotBlank() }.take(15).forEach { targetUid ->
+                val notifRef = firestore.collection("users").document(targetUid).collection("notifications").document()
+                batch.set(
+                    notifRef,
+                    mapOf(
+                        "ownerId" to targetUid,
+                        "type" to "MESSAGE",
+                        "title" to senderName,
+                        "body" to previewText,
+                        "actorUid" to uid,
+                        "actorName" to senderName,
+                        "actorVerified" to false,
+                        "targetId" to convId,
+                        "read" to false,
+                        "createdAt" to now,
+                    )
+                )
+            }
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {

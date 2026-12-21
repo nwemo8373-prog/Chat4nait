@@ -66,6 +66,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.AppLanguage
 import com.example.data.FirebaseSafe
+import com.example.data.VeraNotificationHelper
 import com.example.data.attemptAutoSignIn
 import com.example.data.configureAppCheck
 import com.example.data.signOutSafely
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Step 1: Configure App Check with launch Intent before Compose UI or ViewModels.
         configureAppCheck(this, intent)
+        VeraNotificationHelper.ensureChannels(this)
         initialDeepLink = intent?.dataString
         enableEdgeToEdge()
 
@@ -237,6 +239,7 @@ private fun VeraNegmRoot(initialDeepLink: String?) {
                             defaultDisplayName = auth?.currentUser?.displayName.orEmpty(),
                             isBusy = state.isBusy,
                             errorMessage = state.errorMessage,
+                            onCheckUsername = vm::checkUsernameAvailable,
                             onCreateProfile = vm::completeOnboarding,
                         )
                     }
