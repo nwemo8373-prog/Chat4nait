@@ -6,6 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +73,13 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.SmartLinkPreviewCard
 import com.example.ui.components.VnVerifiedBadge
 import com.example.ui.theme.LocalVnColors
+
+private fun formatVoiceDuration(sec: Long): String {
+    val s = sec.coerceAtLeast(0L)
+    val m = s / 60L
+    val r = s % 60L
+    return "%d:%02d".format(m, r)
+}
 
 @Composable
 fun ChatRoomScreen(
@@ -211,38 +223,56 @@ fun ChatRoomScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
+                                        val isThisPlaying = playingAudioPath == msg.localAudioPath && msg.localAudioPath.isNotBlank()
+                                        val pulseTransition = rememberInfiniteTransition(label = "voice_pulse_${msg.id}")
+                                        val pulseScale by pulseTransition.animateFloat(
+                                            initialValue = 0.55f,
+                                            targetValue = 1.0f,
+                                            animationSpec = infiniteRepeatable(
+                                                animation = tween(durationMillis = 480),
+                                                repeatMode = RepeatMode.Reverse,
+                                            ),
+                                            label = "wave_amp_${msg.id}",
+                                        )
                                         IconButton(
                                             onClick = { onTogglePlayVoice(msg.localAudioPath) },
                                             modifier = Modifier.testTag("play_voice_${msg.id}"),
                                         ) {
                                             Icon(
-                                                imageVector = if (playingAudioPath == msg.localAudioPath && msg.localAudioPath.isNotBlank())
-                                                    Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                                imageVector = if (isThisPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                                 contentDescription = "تشغيل الرسالة الصوتية",
                                                 tint = vn.accentPrimary,
                                             )
                                         }
-                                        // Waveform visual bars
+                                        // Animated waveform visual bars
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.weight(1f),
                                         ) {
                                             val bars = listOf(0.4f, 0.7f, 0.5f, 0.9f, 0.6f, 0.8f, 0.35f, 0.75f, 0.55f, 0.85f)
-                                            bars.forEach { frac ->
+                                            bars.forEachIndexed { idx, frac ->
+                                                val animFactor = if (isThisPlaying) {
+                                                    if (idx % 2 == 0) pulseScale else (1.45f - pulseScale).coerceIn(0.4f, 1.0f)
+                                                } else 1.0f
                                                 Box(
                                                     modifier = Modifier
                                                         .width(3.dp)
-                                                        .height((10 + 18 * frac).dp)
+                                                        .height((8 + 20 * frac * animFactor).dp)
                                                         .clip(CircleShape)
-                                                        .background(vn.accentPrimary.copy(alpha = 0.8f))
+                                                        .background(
+                                                            vn.accentPrimary.copy(
+                                                                alpha = if (isThisPlaying) 1.0f else 0.72f
+                                                            )
+                                                        )
                                                 )
                                             }
                                         }
-                                        Text("${msg.voiceDurationSec}s", style = MaterialTheme.typography.labelSmall)
+                                        Text(formatVoiceDuration(msg.voiceDurationSec), style = MaterialTheme.typography.labelSmall)
                                         AssistChip(
                                             onClick = onCycleSpeed,
                                             label = { Text("${playbackSpeed}x") },
+                                            modifier = Modifier.height(48.dp),
                                         )
                                     }
 
@@ -261,7 +291,7 @@ fun ChatRoomScreen(
                                                     Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(15.dp))
                                                 },
                                                 label = { Text("تفريغ صوتي (AI)") },
-                                                modifier = Modifier.testTag("transcribe_voice_${msg.id}"),
+                                                modifier = Modifier.height(48.dp).testTag("transcribe_voice_${msg.id}"),
                                             )
                                         }
                                     }
@@ -353,7 +383,7 @@ fun ChatRoomScreen(
                             )
                         }
                     }
-                    Text("${recordingSeconds}s", style = MaterialTheme.typography.labelSmall)
+                    Text(formatVoiceDuration(recordingSeconds), style = MaterialTheme.typography.labelSmall)
                     IconButton(onClick = onTogglePauseVoice) {
                         Icon(
                             if (recordingPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,

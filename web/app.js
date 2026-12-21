@@ -3,6 +3,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   onAuthStateChanged,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
@@ -55,10 +57,18 @@ function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3400);
 }
 
-// --- Web Audio API synthesizer matching the Android app's chimes ---
+// --- Duration Formatter (mm:ss) ---
+function fmtDur(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+// --- Web Audio API synthesizer matching Android chimes ---
 function playChime(type = "ios_tri") {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -81,7 +91,7 @@ function playChime(type = "ios_tri") {
 
 // --- Splash intro dismiss ---
 const splash = document.getElementById("vnSplash");
-setTimeout(() => splash?.classList.add("hidden"), 2000);
+setTimeout(() => splash?.classList.add("hidden"), 1900);
 splash?.addEventListener("click", () => splash.classList.add("hidden"));
 
 // --- Elements ---
@@ -98,24 +108,29 @@ function setStatus(ok, text) {
 }
 
 if (hasFirebaseConfig) {
-  setStatus(true, `متصل بقاعدة البيانات الحية: ${cfg.projectId}`);
+  setStatus(true, `متصل مباشرة بمشروع Firebase: ${cfg.projectId}`);
+  googleBtn.disabled = false;
 } else {
-  setStatus(false, "أضف apiKey و appId في web/firebase-config.js لتفعيل تسجيل الدخول الحقيقي والمزامنة السحابية.");
+  setStatus(false, "إعدادات Firebase غير مكتملة داخل web/firebase-config.js.");
   googleBtn.disabled = true;
 }
 
-// --- QR Session Generator (Connected to Firestore when signed in) ---
+// --- Self-contained QR Code Generator (Always renders offline & online) ---
 let currentSessionId = "";
 function generateQrSession() {
   currentSessionId = "vn_" + Math.random().toString(36).slice(2, 12);
   const payload = `veranegm://qr-login/${currentSessionId}`;
   qrLabel.textContent = payload;
-  if (window.QRCode && qrCanvas) {
-    window.QRCode.toCanvas(qrCanvas, payload, {
-      width: 210,
-      margin: 1,
-      color: { dark: "#060a14", light: "#ffffff" },
-    });
+  if (window.VERA_QR && qrCanvas) {
+    try {
+      window.VERA_QR.toCanvas(qrCanvas, payload, {
+        width: 210,
+        margin: 4,
+        color: { dark: "#060a14", light: "#ffffff" },
+      });
+    } catch (e) {
+      console.error("QR render error", e);
+    }
   }
 }
 document.getElementById("refreshQrBtn").addEventListener("click", () => {
@@ -133,24 +148,57 @@ document.getElementById("langToggleLogin").addEventListener("click", (e) => {
   showToast(isRtl ? "Switched to English (LTR)" : "تم التحويل إلى العربية (RTL)");
 });
 
-// --- Real Google Sign-In (Zero Guest / Zero Mock) ---
+// --- Real Google Sign-In (Popup + Redirect Fallback for Mobile Chrome) ---
+function showAuthError(err) {
+  const code = err?.code || "";
+  if (code === "auth/unauthorized-domain") {
+    authError.textContent = `أضف النطاق (${window.location.hostname}) داخل Firebase Console ← Authentication ← Settings ← Authorized domains لتفعيل الدخول.`;
+  } else if (code === "auth/popup-closed-by-user") {
+    authError.textContent = "تم إغلاق نافذة تسجيل دخول Google قبل الإكمال.";
+  } else if (code === "auth/operation-not-allowed") {
+    authError.textContent = "يرجى تفعيل مزوّد Google في Firebase Console ← Authentication ← Sign-in method.";
+  } else {
+    authError.textContent = err?.message || "تعذر تسجيل الدخول عبر Google.";
+  }
+  authError.classList.remove("hidden");
+}
+
+if (auth) {
+  getRedirectResult(auth).catch((err) => {
+    if (err && err.code !== "auth/null-user") showAuthError(err);
+  });
+}
+
 googleBtn.addEventListener("click", async () => {
   if (!auth) return;
   authError.classList.add("hidden");
   googleBtn.disabled = true;
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
   try {
-    const provider = new GoogleAuthProvider();
     await signInWithPopup(auth, provider);
     playChime("ios_tri");
   } catch (err) {
-    authError.textContent = err?.message || "تعذر تسجيل الدخول عبر Google.";
-    authError.classList.remove("hidden");
+    const code = err?.code || "";
+    if (
+      code === "auth/popup-blocked" ||
+      code === "auth/operation-not-supported-in-this-environment"
+    ) {
+      try {
+        await signInWithRedirect(auth, provider);
+        return;
+      } catch (redirectErr) {
+        showAuthError(redirectErr);
+      }
+    } else {
+      showAuthError(err);
+    }
   } finally {
     googleBtn.disabled = false;
   }
 });
 
-// --- Authenticated Real State ---
+// --- Authenticated State + Voice Recording & Playback State ---
 const state = {
   view: "chats",
   uid: null,
@@ -163,8 +211,262 @@ const state = {
   followingIds: new Set(),
   posts: [],
   searchQuery: "",
+  // Voice recorder
+  isRecording: false,
+  isPaused: false,
+  recSeconds: 0,
+  recPeaks: [],
+  // Voice playback
+  playingMsgId: null,
+  playbackProgress: {},
+  playbackSpeed: 1,
 };
 
+// Local voice audio cache keyed by message ID (for immediate instant playback)
+const voiceBlobMap = new Map();
+const voicePeaksMap = new Map();
+let activeAudio = null;
+let mediaRecorder = null;
+let audioStream = null;
+let audioCtx = null;
+let analyser = null;
+let recChunks = [];
+let recTimer = null;
+let waveRaf = null;
+
+function stopPlayback() {
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio = null;
+  }
+  state.playingMsgId = null;
+}
+
+function stopRecResources() {
+  clearInterval(recTimer);
+  recTimer = null;
+  cancelAnimationFrame(waveRaf);
+  waveRaf = null;
+  if (audioStream) {
+    audioStream.getTracks().forEach((t) => t.stop());
+    audioStream = null;
+  }
+  if (audioCtx) {
+    audioCtx.close().catch(() => {});
+    audioCtx = null;
+  }
+  analyser = null;
+  mediaRecorder = null;
+}
+
+function drawLiveWave() {
+  const canvas = document.getElementById("liveWaveCanvas");
+  if (!canvas || !analyser) return;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  const bins = new Uint8Array(analyser.frequencyBinCount);
+
+  const tick = () => {
+    if (!state.isRecording || !analyser) return;
+    waveRaf = requestAnimationFrame(tick);
+    if (state.isPaused) return;
+    analyser.getByteFrequencyData(bins);
+    let sum = 0;
+    for (let i = 0; i < Math.min(32, bins.length); i++) sum += bins[i];
+    const amp = Math.min(1, Math.max(0.14, sum / (32 * 180)));
+    state.recPeaks.push(amp);
+    if (state.recPeaks.length > 44) state.recPeaks.shift();
+
+    ctx.clearRect(0, 0, w, h);
+    const barCount = Math.min(36, state.recPeaks.length);
+    const barW = Math.max(3, w / 36 - 2);
+    const accent = getComputedStyle(document.body).getPropertyValue("--vn-accent").trim() || "#00e5ff";
+    ctx.fillStyle = accent;
+    for (let i = 0; i < barCount; i++) {
+      const val = state.recPeaks[state.recPeaks.length - barCount + i] || 0.15;
+      const bh = Math.max(4, val * (h - 6));
+      const x = i * (barW + 2);
+      const y = (h - bh) / 2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, barW, bh, 3);
+      else ctx.rect(x, y, barW, bh);
+      ctx.fill();
+    }
+  };
+  tick();
+}
+
+async function startVoiceRecording() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("المتصفح لا يدعم تسجيل الصوت أو الصفحة ليست HTTPS.");
+    return;
+  }
+  stopPlayback();
+  try {
+    audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recChunks = [];
+    state.recPeaks = [];
+    state.recSeconds = 0;
+    state.isPaused = false;
+    state.isRecording = true;
+
+    mediaRecorder = new MediaRecorder(audioStream);
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recChunks.push(e.data);
+    };
+    mediaRecorder.start(200);
+
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(audioStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 128;
+    src.connect(analyser);
+
+    recTimer = setInterval(() => {
+      if (!state.isPaused) {
+        state.recSeconds += 1;
+        const lbl = document.getElementById("recTimerLabel");
+        if (lbl) lbl.textContent = fmtDur(state.recSeconds);
+      }
+    }, 1000);
+
+    renderMain();
+    requestAnimationFrame(drawLiveWave);
+  } catch {
+    state.isRecording = false;
+    stopRecResources();
+    showToast("يرجى السماح بصلاحية الميكروفون لتسجيل رسالة صوتية.");
+  }
+}
+
+function togglePauseRecording() {
+  if (!mediaRecorder) return;
+  if (state.isPaused) {
+    mediaRecorder.resume?.();
+    state.isPaused = false;
+  } else {
+    mediaRecorder.pause?.();
+    state.isPaused = true;
+  }
+  renderMain();
+  if (!state.isPaused) requestAnimationFrame(drawLiveWave);
+}
+
+function cancelVoiceRecording() {
+  try { mediaRecorder?.stop(); } catch {}
+  recChunks = [];
+  state.isRecording = false;
+  state.isPaused = false;
+  state.recSeconds = 0;
+  stopRecResources();
+  renderMain();
+  showToast("تم إلغاء التسجيل الصوتي");
+}
+
+function sendVoiceRecording() {
+  const conv = state.conversations.find((c) => c.id === state.activeConvId);
+  if (!mediaRecorder || !conv || !db || !state.uid) {
+    cancelVoiceRecording();
+    return;
+  }
+  const duration = Math.max(1, state.recSeconds);
+  const peaksSnapshot = state.recPeaks.length
+    ? state.recPeaks.slice(-24)
+    : [0.35, 0.7, 0.45, 0.9, 0.55, 0.8, 0.4, 0.75, 0.6, 0.85, 0.5, 0.72];
+
+  const recorder = mediaRecorder;
+  recorder.onstop = async () => {
+    const blob = new Blob(recChunks, { type: recorder.mimeType || "audio/webm" });
+    const url = URL.createObjectURL(blob);
+    recChunks = [];
+    state.isRecording = false;
+    state.isPaused = false;
+    state.recSeconds = 0;
+    stopRecResources();
+
+    try {
+      const msgRef = await addDoc(collection(db, "conversations", conv.id, "messages"), {
+        conversationId: conv.id,
+        senderId: state.uid,
+        memberUids: conv.memberUids || [state.uid],
+        type: "VOICE",
+        text: "رسالة صوتية",
+        voiceDurationSec: duration,
+        pinned: false,
+        edited: false,
+        deleted: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      voiceBlobMap.set(msgRef.id, url);
+      voicePeaksMap.set(msgRef.id, peaksSnapshot);
+      await updateDoc(doc(db, "conversations", conv.id), {
+        lastMessage: `رسالة صوتية (${fmtDur(duration)})`,
+        lastSenderId: state.uid,
+        updatedAt: serverTimestamp(),
+      });
+      playChime("ios_tri");
+      showToast("تم إرسال الرسالة الصوتية");
+    } catch (err) {
+      showToast(err?.message || "تعذر إرسال الرسالة الصوتية");
+    }
+    renderMain();
+  };
+  recorder.stop();
+}
+
+function togglePlayVoiceMessage(msgId, seekRatio = null) {
+  const url = voiceBlobMap.get(msgId);
+  if (!url) {
+    showToast("التسجيل الصوتي محفوظ على الجهاز المُرسِل فقط حالياً (اربط Cloud Storage/R2 للبث عبر الأجهزة).");
+    return;
+  }
+  if (state.playingMsgId === msgId && activeAudio && seekRatio === null) {
+    stopPlayback();
+    renderMain();
+    return;
+  }
+  if (state.playingMsgId !== msgId || !activeAudio) {
+    stopPlayback();
+    activeAudio = new Audio(url);
+    activeAudio.playbackRate = state.playbackSpeed;
+    state.playingMsgId = msgId;
+    activeAudio.addEventListener("timeupdate", () => {
+      if (!activeAudio || !activeAudio.duration) return;
+      state.playbackProgress[msgId] = activeAudio.currentTime / activeAudio.duration;
+      updateWaveProgressDom(msgId, state.playbackProgress[msgId]);
+    });
+    activeAudio.addEventListener("ended", () => {
+      state.playbackProgress[msgId] = 0;
+      stopPlayback();
+      renderMain();
+    });
+  }
+  if (seekRatio !== null && activeAudio.duration) {
+    activeAudio.currentTime = Math.max(0, Math.min(1, seekRatio)) * activeAudio.duration;
+    state.playbackProgress[msgId] = seekRatio;
+    updateWaveProgressDom(msgId, seekRatio);
+  }
+  activeAudio.play().catch(() => showToast("تعذر تشغيل الملف الصوتي"));
+  renderMain();
+}
+
+function updateWaveProgressDom(msgId, ratio) {
+  const container = document.querySelector(`[data-wave-id="${msgId}"]`);
+  if (!container) return;
+  const bars = container.querySelectorAll(".voice-wave-bar");
+  const activeCount = Math.round(ratio * bars.length);
+  bars.forEach((b, i) => b.classList.toggle("played", i < activeCount));
+}
+
+function cyclePlaybackSpeed() {
+  state.playbackSpeed = state.playbackSpeed === 1 ? 1.5 : state.playbackSpeed === 1.5 ? 2 : 1;
+  if (activeAudio) activeAudio.playbackRate = state.playbackSpeed;
+  renderMain();
+}
+
+// --- Firestore Subscriptions ---
 const unsubs = [];
 let unsubMessages = null;
 
@@ -175,8 +477,7 @@ function clearSubs() {
 }
 
 function makeUserCode() {
-  const n = Math.floor(100000 + Math.random() * 900000);
-  return `VN-${n}`;
+  return `VN-${Math.floor(100000 + Math.random() * 900000)}`;
 }
 
 function sanitizeHandle(raw) {
@@ -186,17 +487,15 @@ function sanitizeHandle(raw) {
 async function ensureUserProfile(user) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
-  if (snap.exists()) {
-    return { id: snap.id, ...snap.data() };
-  }
+  if (snap.exists()) return { id: snap.id, ...snap.data() };
+
   const baseHandle = sanitizeHandle((user.email || "user").split("@")[0]);
   const username = `${baseHandle}_${user.uid.slice(0, 4).toLowerCase()}`;
-  const userCode = makeUserCode();
   const profile = {
     ownerId: user.uid,
     displayName: (user.displayName || baseHandle).slice(0, 80),
     username,
-    userCode,
+    userCode: makeUserCode(),
     bio: "",
     avatarUrl: (user.photoURL || "").slice(0, 500),
     coverUrl: "",
@@ -224,8 +523,6 @@ async function ensureUserProfile(user) {
 
 function subscribeAll(uid) {
   clearSubs();
-
-  // Real Friend Suggestions (all real profiles from Firestore /users excluding self)
   unsubs.push(
     onSnapshot(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(30)), (snap) => {
       state.suggestedUsers = snap.docs
@@ -234,16 +531,12 @@ function subscribeAll(uid) {
       if (state.view === "people" || state.view === "chats") renderMain();
     })
   );
-
-  // Following list
   unsubs.push(
     onSnapshot(collection(db, "users", uid, "following"), (snap) => {
       state.followingIds = new Set(snap.docs.map((d) => d.id));
       if (state.view === "people" || state.view === "chats") renderMain();
     })
   );
-
-  // Conversations
   unsubs.push(
     onSnapshot(query(collection(db, "conversations"), where("memberUids", "array-contains", uid)), (snap) => {
       state.conversations = snap.docs
@@ -256,8 +549,6 @@ function subscribeAll(uid) {
       if (state.view === "chats") renderMain();
     })
   );
-
-  // Public VERA FEED posts
   unsubs.push(
     onSnapshot(query(collection(db, "posts"), where("visibility", "==", "PUBLIC")), (snap) => {
       state.posts = snap.docs
@@ -270,6 +561,7 @@ function subscribeAll(uid) {
 
 function selectConversation(convId) {
   state.activeConvId = convId;
+  stopPlayback();
   if (unsubMessages) { unsubMessages(); unsubMessages = null; }
   if (!db || !state.uid) return;
   unsubMessages = onSnapshot(
@@ -287,6 +579,8 @@ if (auth) {
   onAuthStateChanged(auth, async (user) => {
     if (!user) {
       clearSubs();
+      stopPlayback();
+      stopRecResources();
       state.uid = null;
       state.profile = null;
       state.isAdmin = false;
@@ -305,13 +599,12 @@ if (auth) {
       renderMain();
       showToast(`أهلاً بك، ${state.profile.displayName}`);
     } catch (e) {
-      authError.textContent = e?.message || "تعذر تحميل ملف الحساب.";
-      authError.classList.remove("hidden");
+      showAuthError(e);
     }
   });
 }
 
-// --- Navigation ---
+// --- Navigation & Modal ---
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
@@ -327,7 +620,6 @@ document.getElementById("chatSearch").addEventListener("input", (e) => {
   if (state.view === "people") renderMain();
 });
 
-// --- Inline Modal for New Conversation ---
 const modalEl = document.getElementById("vnModal");
 const modalInput = document.getElementById("modalInput");
 document.getElementById("newConvBtn").addEventListener("click", () => {
@@ -354,7 +646,7 @@ document.getElementById("modalConfirm").addEventListener("click", async () => {
   showToast("تم إنشاء المحادثة بنجاح");
 });
 
-// --- Actions ---
+// --- Social Actions ---
 async function toggleFriend(person) {
   if (!db || !state.uid || !state.profile) return;
   const followRef = doc(db, "users", state.uid, "following", person.ownerId);
@@ -412,7 +704,7 @@ async function openDirectChatWith(person) {
   renderMain();
 }
 
-// --- Rendering ---
+// --- Renderers ---
 function renderSidebar() {
   const el = document.getElementById("convList");
   el.innerHTML = "";
@@ -503,6 +795,52 @@ function buildPersonCard(person, idx) {
   return card;
 }
 
+function buildVoiceBubble(m) {
+  const wrap = document.createElement("div");
+  wrap.className = "voice-bubble";
+
+  const isPlaying = state.playingMsgId === m.id;
+  const playBtn = document.createElement("button");
+  playBtn.className = "voice-play-btn";
+  playBtn.title = isPlaying ? "إيقاف مؤقت" : "تشغيل الرسالة الصوتية";
+  playBtn.textContent = isPlaying ? "⏸" : "▶";
+  playBtn.onclick = () => togglePlayVoiceMessage(m.id);
+
+  const peaks = voicePeaksMap.get(m.id) || [
+    0.35, 0.72, 0.48, 0.92, 0.6, 0.84, 0.38, 0.76, 0.56, 0.88, 0.42, 0.66, 0.54, 0.78, 0.36, 0.62,
+  ];
+  const progress = state.playbackProgress[m.id] || 0;
+  const barsWrap = document.createElement("div");
+  barsWrap.className = "voice-wave-bars";
+  barsWrap.setAttribute("data-wave-id", m.id);
+  const activeCount = Math.round(progress * peaks.length);
+  peaks.forEach((amp, i) => {
+    const bar = document.createElement("div");
+    bar.className = "voice-wave-bar" + (i < activeCount ? " played" : "");
+    bar.style.height = `${Math.max(6, Math.round(amp * 30))}px`;
+    barsWrap.appendChild(bar);
+  });
+  barsWrap.onclick = (e) => {
+    const rect = barsWrap.getBoundingClientRect();
+    const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+    togglePlayVoiceMessage(m.id, Math.max(0, Math.min(1, ratio)));
+  };
+
+  const dur = document.createElement("span");
+  dur.className = "muted mono";
+  dur.style.fontSize = "11px";
+  dur.textContent = fmtDur(m.voiceDurationSec || 0);
+
+  const spd = document.createElement("button");
+  spd.className = "voice-speed-btn";
+  spd.textContent = `${state.playbackSpeed}x`;
+  spd.title = "سرعة التشغيل";
+  spd.onclick = cyclePlaybackSpeed;
+
+  wrap.append(playBtn, barsWrap, dur, spd);
+  return wrap;
+}
+
 function renderMain() {
   const pane = document.getElementById("mainPane");
   pane.innerHTML = "";
@@ -510,7 +848,6 @@ function renderMain() {
   if (state.view === "people") {
     const header = document.createElement("div");
     header.className = "card between reveal";
-    header.innerHTML = "";
     const h = document.createElement("h2");
     h.textContent = "اقتراحات إضافة الأصدقاء";
     const count = document.createElement("span");
@@ -525,7 +862,6 @@ function renderMain() {
       (u.username || "").toLowerCase().includes(state.searchQuery) ||
       (u.userCode || "").toLowerCase().includes(state.searchQuery)
     );
-
     if (!list.length) {
       const empty = document.createElement("div");
       empty.className = "card reveal";
@@ -533,7 +869,6 @@ function renderMain() {
       pane.appendChild(empty);
       return;
     }
-
     const grid = document.createElement("div");
     grid.className = "people-grid";
     list.forEach((u, i) => grid.appendChild(buildPersonCard(u, i)));
@@ -542,7 +877,6 @@ function renderMain() {
   }
 
   if (state.view === "chats") {
-    // Quick Suggested People strip inside Chats too
     const unadded = state.suggestedUsers.filter((u) => !state.followingIds.has(u.ownerId)).slice(0, 4);
     if (unadded.length) {
       const stripHeader = document.createElement("div");
@@ -586,53 +920,112 @@ function renderMain() {
       const empty = document.createElement("p");
       empty.className = "muted";
       empty.textContent = conv
-        ? "لا توجد رسائل بعد. ابدأ المحادثة الآن!"
+        ? "لا توجد رسائل بعد. اكتب رسالة أو اضغط 🎙️ لتسجيل رسالة صوتية!"
         : "اختر محادثة أو أضف صديقاً جديداً لبدء المراسلة.";
       list.appendChild(empty);
     } else {
       state.messages.forEach((m) => {
         const b = document.createElement("div");
         b.className = `msg-bubble ${m.senderId === state.uid ? "mine" : ""}`;
-        b.textContent = m.text;
+        if (m.type === "VOICE") {
+          b.appendChild(buildVoiceBubble(m));
+        } else {
+          b.textContent = m.text;
+        }
         list.appendChild(b);
       });
     }
 
-    const composer = document.createElement("div");
-    composer.className = "row";
-    const inp = document.createElement("input");
-    inp.className = "input";
-    inp.style.flex = "1";
-    inp.placeholder = "اكتب رسالة...";
-    const send = document.createElement("button");
-    send.className = "btn";
-    send.textContent = "إرسال";
-    send.onclick = async () => {
-      const val = inp.value.trim();
-      if (!val || !conv || !db || !state.uid) return;
-      inp.value = "";
-      await addDoc(collection(db, "conversations", conv.id, "messages"), {
-        conversationId: conv.id,
-        senderId: state.uid,
-        memberUids: conv.memberUids || [state.uid],
-        type: val.includes("https://veranegm.app/") ? "LINK_CARD" : "TEXT",
-        text: val.slice(0, 2000),
-        pinned: false,
-        edited: false,
-        deleted: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await updateDoc(doc(db, "conversations", conv.id), {
-        lastMessage: val.slice(0, 120),
-        lastSenderId: state.uid,
-        updatedAt: serverTimestamp(),
-      });
-      playChime("ios_tri");
-    };
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") send.click(); });
-    composer.append(inp, send);
-    pane.append(header, list, composer);
+    // Active Voice Recorder OR Standard Text + Mic Composer
+    let composerEl;
+    if (state.isRecording) {
+      composerEl = document.createElement("div");
+      composerEl.className = "voice-composer";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.className = "btn-outline btn-danger";
+      cancelBtn.style.minHeight = "40px";
+      cancelBtn.textContent = "🗑";
+      cancelBtn.title = "إلغاء التسجيل";
+      cancelBtn.onclick = cancelVoiceRecording;
+
+      const recDot = document.createElement("span");
+      recDot.className = "voice-rec-dot" + (state.isPaused ? " paused" : "");
+
+      const wave = document.createElement("canvas");
+      wave.id = "liveWaveCanvas";
+      wave.className = "voice-live-wave";
+      wave.width = 240;
+      wave.height = 36;
+
+      const timer = document.createElement("span");
+      timer.id = "recTimerLabel";
+      timer.className = "mono";
+      timer.style.fontSize = "12px";
+      timer.textContent = fmtDur(state.recSeconds);
+
+      const pauseBtn = document.createElement("button");
+      pauseBtn.className = "btn-outline";
+      pauseBtn.style.minHeight = "40px";
+      pauseBtn.textContent = state.isPaused ? "▶" : "⏸";
+      pauseBtn.title = state.isPaused ? "استئناف" : "إيقاف مؤقت";
+      pauseBtn.onclick = togglePauseRecording;
+
+      const sendVoice = document.createElement("button");
+      sendVoice.className = "btn";
+      sendVoice.style.minHeight = "40px";
+      sendVoice.textContent = "إرسال";
+      sendVoice.onclick = sendVoiceRecording;
+
+      composerEl.append(cancelBtn, recDot, wave, timer, pauseBtn, sendVoice);
+    } else {
+      composerEl = document.createElement("div");
+      composerEl.className = "row";
+      const inp = document.createElement("input");
+      inp.className = "input";
+      inp.style.flex = "1";
+      inp.placeholder = "اكتب رسالة أو سجّل صوتك...";
+
+      const micBtn = document.createElement("button");
+      micBtn.className = "mic-btn";
+      micBtn.textContent = "🎙️";
+      micBtn.title = "تسجيل رسالة صوتية";
+      micBtn.onclick = () => {
+        if (!conv) { showToast("اختر أو أنشئ محادثة أولاً"); return; }
+        startVoiceRecording();
+      };
+
+      const send = document.createElement("button");
+      send.className = "btn";
+      send.textContent = "إرسال";
+      send.onclick = async () => {
+        const val = inp.value.trim();
+        if (!val || !conv || !db || !state.uid) return;
+        inp.value = "";
+        await addDoc(collection(db, "conversations", conv.id, "messages"), {
+          conversationId: conv.id,
+          senderId: state.uid,
+          memberUids: conv.memberUids || [state.uid],
+          type: val.includes("https://veranegm.app/") ? "LINK_CARD" : "TEXT",
+          text: val.slice(0, 2000),
+          pinned: false,
+          edited: false,
+          deleted: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await updateDoc(doc(db, "conversations", conv.id), {
+          lastMessage: val.slice(0, 120),
+          lastSenderId: state.uid,
+          updatedAt: serverTimestamp(),
+        });
+        playChime("ios_tri");
+      };
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") send.click(); });
+      composerEl.append(inp, micBtn, send);
+    }
+
+    pane.append(header, list, composerEl);
     return;
   }
 
@@ -750,7 +1143,6 @@ function renderMain() {
   if (state.view === "devices") {
     const card = document.createElement("div");
     card.className = "card reveal";
-    card.innerHTML = "";
     const h = document.createElement("h2");
     h.textContent = "الأجهزة المرتبطة (QR Sessions)";
     const p = document.createElement("p");
@@ -761,7 +1153,6 @@ function renderMain() {
     return;
   }
 
-  // Settings / Appearance & Sound Studio
   const card = document.createElement("div");
   card.className = "card reveal";
   card.style.cssText = "display:flex;flex-direction:column;gap:12px;";
